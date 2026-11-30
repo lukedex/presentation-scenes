@@ -50,7 +50,9 @@ Read this instead of `moves.js`. Grep `function <name>` in moves.js only for a d
 - `setInstance(mesh, i, x, y, z, scale, rx, ry, rz)`: scale can be a number or `[x, y, z]`.
 - `canvasTex(w, h, draw)`, `glowMaterial(colour, extra)`, `hex('#rrggbb')`, `ease`, `lerp`, `clamp`, `rnd()`.
 - `asset('@inline:path')` turns a packed path into a plain one when unbuilt.
-- `loadModel(src, { size, glow })`: the loader behind `Moves.model`, for when you want the bare Group.
+- `loadModel(src, { size, glow })`: the loader behind `Moves.model`, for when you want the bare Group. `size: 0`
+  keeps Blender's units and origin, for pieces that must line up (a key and its lock). `root.ready` is a promise;
+  `root.clone(true)` after it gives copies that share the geometry.
 - `lightBeam({ length:26, radius:2.4, colour, opacity:.35 })`: soft searchlight beam from its origin along +x;
   fade with `.material.uniforms.opacity.value`.
 - **Look (cinematic by default):** glow on bright things, vignette, flowing dust, a gentle camera drift.

@@ -93,9 +93,11 @@ function loadModel(src, { size = 8, glow = false } = {}) {
   const root = new THREE.Group();
   const p = fetch(asset(src)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then(buf => _parseGLB(buf)).then(inner => {
-      const box = new THREE.Box3().setFromObject(inner), d = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-      const k = size / Math.max(d.x, d.y, d.z, 1e-6);
-      inner.scale.setScalar(k); inner.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+      if (size) {   // size 0 keeps the model exactly as made (1 Blender unit = 1 deck unit), for pieces that must line up
+        const box = new THREE.Box3().setFromObject(inner), d = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+        const k = size / Math.max(d.x, d.y, d.z, 1e-6);
+        inner.scale.setScalar(k); inner.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+      }
       // glow: false (crisp), true (all of it can glow) or a list of part names that glow, e.g. ['lamp']
       const glows = o => glow === true || (Array.isArray(glow) && glow.some(n => o.name === n || o.name === 'part_' + n));
       inner.traverse(o => { if (o.isMesh && !glows(o)) noGlow(o); });
