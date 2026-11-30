@@ -36,7 +36,7 @@ const Moves = (() => {
   function panel(group, { w = 14, h = 7.875, draw, at = [0, h / 2, 0], ry = 0 } = {}) {
     const W = 1792, H = Math.round(W * h / w);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTex(W, H, draw), side: THREE.DoubleSide }));
-    m.position.set(...at); m.rotation.y = ry; group.add(m);
+    m.position.set(...at); m.rotation.y = ry; group.add(noGlow(m));
     return m;
   }
 
@@ -74,7 +74,7 @@ const Moves = (() => {
       for (let k = 0; k < uv.count; k++) uv.setXY(k, (ix + uv.getX(k)) / cols, (iy + uv.getY(k)) / rows);
       const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
       const home = new THREE.Vector3(at[0] + (ix + .5) * tw - w / 2, at[1] + (iy + .5) * th - h / 2, at[2]);
-      m.position.copy(home); group.add(m);
+      m.position.copy(home); group.add(noGlow(m));
       const d = Math.hypot(home.x - at[0], home.y - at[1]);
       tiles.push({ m, home, delay: .1 + d * .05 + rnd() * .25,
         vel: [(rnd() - .5) * 3 + (home.x - at[0]) * .3, rnd() * 2, 2 + rnd() * 5], spin: [(rnd() - .5) * 8, (rnd() - .5) * 8, (rnd() - .5) * 4] });
@@ -99,7 +99,7 @@ const Moves = (() => {
         g.fillText(line, 44, y);
       });
       const m = new THREE.Mesh(new THREE.PlaneGeometry(...size), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
-      m.visible = false; group.add(m);
+      m.visible = false; group.add(noGlow(m));
       const n = Math.max(1, texts.length - 1);
       const S = new THREE.Vector3(-6 + rnd() * 12, -1 + rnd() * 4, fromZ);
       const H = new THREE.Vector3(-spreadX + (i / n) * 2 * spreadX + (rnd() - .5), lerp(yRange[0], yRange[1], rnd()), targetZ);
@@ -120,7 +120,7 @@ const Moves = (() => {
 
   function pile(group, { count, at = [0, 0, 0], item = [2, .045, .75], colour = hex(Theme.card), cols = 1, rows = 1, grow = 6, steps = 0,
                          drop = 3, drain = 4, jitter = null } = {}) {
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(item[0] * .97, item[1] * .97, item[2] * .97),
+    const mesh = new THREE.InstancedMesh(softBox(item[0] * .97, item[1] * .97, item[2] * .97),
       new THREE.MeshStandardMaterial({ color: colour, roughness: .7 }), count);
     group.add(mesh);
     const per = cols * rows, messy = jitter ?? (per === 1);
@@ -217,7 +217,7 @@ const Moves = (() => {
     const D = []; let x = at[0], t0 = 0;
     for (let i = 0; i < count; i++) {
       const h = first * Math.pow(ratio, i), th = h * .16, pivot = new THREE.Group();
-      const m = new THREE.Mesh(new THREE.BoxGeometry(th, h, h * .5), mat);
+      const m = new THREE.Mesh(softBox(th, h, h * .5), mat);
       m.position.set(-th / 2, h / 2, 0); pivot.add(m); pivot.position.set(x + th, at[1], at[2]); group.add(pivot);
       const fall = .35 + .12 * Math.sqrt(h / first);
       D.push({ h, x, pivot, start: t0, fall });
@@ -247,7 +247,7 @@ const Moves = (() => {
     const hi = hero ?? values.length - 1, bars = [];
     const width = values.length * barW + (values.length - 1) * gap;
     values.forEach((val, i) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(barW, 1, barW), new THREE.MeshStandardMaterial({ color: i === hi ? heroColour : colour, roughness: .5 }));
+      const m = new THREE.Mesh(softBox(barW, 1, barW), new THREE.MeshStandardMaterial({ color: i === hi ? heroColour : colour, roughness: .5 }));
       m.position.set(at[0] - width / 2 + barW / 2 + i * (barW + gap), at[1], at[2]); group.add(m); bars.push({ m, val });
     });
     const base = new THREE.Mesh(new THREE.BoxGeometry(width + 2, .04, barW + 1), new THREE.MeshBasicMaterial({ color: hex(Theme.dim) }));
@@ -264,8 +264,25 @@ const Moves = (() => {
     } };
   }
 
-  function floor(group, { y = -4.5, size = 120 } = {}) {
-    const g = new THREE.GridHelper(size, size, hex(Theme.grid1), hex(Theme.grid2)); g.position.y = y; group.add(g); return g;
+  // A soft floor: fine grid lines that fade out with distance, and a faint pool of light under the scene.
+  function floor(group, { y = -4.5, size = 140, centre = [0, -6], fade = 42 } = {}) {
+    const c = new THREE.Vector3(centre[0], 0, centre[1]).add(group.position);
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, extensions: { derivatives: true },
+      uniforms: { line: { value: new THREE.Color(Theme.grid1) }, glow: { value: new THREE.Color(Theme.accent) },
+                  centre: { value: new THREE.Vector2(c.x, c.z) }, fade: { value: fade }, pool: { value: Theme.dark ? .1 : .05 } },
+      vertexShader: 'varying vec3 wp; void main() { vec4 w = modelMatrix * vec4(position, 1.); wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform vec3 line, glow; uniform vec2 centre; uniform float fade, pool; varying vec3 wp;
+        float grid(vec2 p) { vec2 g = abs(fract(p - .5) - .5) / fwidth(p); return 1. - min(min(g.x, g.y), 1.); }
+        void main() {
+          float dist = distance(wp.xz, centre), f = 1. - smoothstep(fade * .25, fade, dist);
+          float l = (grid(wp.xz) * .35 + grid(wp.xz / 5.) * .55) * f;
+          float p = (1. - smoothstep(0., fade * .55, dist)) * pool;
+          gl_FragColor = vec4(mix(glow, line, l / max(l + p, .001)), max(l, p));
+        }`,
+    });
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(size, size), m); g.rotation.x = -Math.PI / 2; g.position.y = y; group.add(g);
+    return g;
   }
 
   // A screen playing a real recording (MP4/WebM kept next to the deck file). Plays from the start when its beat
@@ -280,7 +297,7 @@ const Moves = (() => {
       const b = new THREE.Mesh(new THREE.PlaneGeometry(w + .5, h + .5), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: .4 }));
       b.position.z = -.02; holder.add(b);
     }
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); holder.add(screen);
+    const screen = noGlow(new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat)); holder.add(screen);
     let failed = false;
     const fail = () => {
       failed = true;
@@ -317,7 +334,7 @@ const Moves = (() => {
     const holder = new THREE.Group(); holder.position.set(...at); holder.rotation.y = ry; group.add(holder);
     const b = new THREE.Mesh(new THREE.PlaneGeometry(w + .4, h + .4), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: .4 }));
     b.position.z = -.02; holder.add(b);
-    holder.add(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex })));
+    holder.add(noGlow(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }))));
     const wrap = (text, x, y, maxW, lh) => {
       let line = '';
       text.split(' ').forEach(wd => { if (g.measureText(line + wd).width > maxW && line) { g.fillText(line.trim(), x, y); y += lh; line = ''; } line += wd + ' '; });
@@ -383,7 +400,7 @@ const Moves = (() => {
   // Thousands of grey dots; a scan line passes and the few that matter turn red and send up a beam.
   function haystack(group, { count = 5000, needles = 12, w = 44, d = 28, at = [0, -4.5, -8], size = .16, scan = 4,
                              colour = hex(Theme.dim), needleColour = hex(Theme.alert) } = {}) {
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshBasicMaterial({ color: 0xffffff }), count);
+    const mesh = new THREE.InstancedMesh(roundedBox(size, size, size, size * .3, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), count);
     group.add(mesh);
     const P = Array.from({ length: count }, () => ({ x: at[0] + (rnd() - .5) * w, z: at[2] + (rnd() - .5) * d }));
     const N = new Set(); while (N.size < Math.min(needles, count)) N.add(Math.floor(rnd() * count));
@@ -417,7 +434,7 @@ const Moves = (() => {
   function docStack(group, { pages = 200, at = [0, -4.5, -4], page = [2.1, .02, 2.97], grow = 3, fly = 2.5,
                              title = 'Summary', lines = ['Three things that matter', 'One risk to watch', 'What we recommend'],
                              colour = 0xfbfbf7 } = {}) {
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(...page), new THREE.MeshStandardMaterial({ color: colour, roughness: .9 }), pages);
+    const mesh = new THREE.InstancedMesh(softBox(...page), new THREE.MeshStandardMaterial({ color: colour, roughness: .9 }), pages);
     group.add(mesh);
     const top = at[1] + pages * page[1], target = [at[0], top + 3.4, at[2]];
     const sum = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 5.94), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: canvasTex(840, 1188, (g, W, H) => {
@@ -432,7 +449,7 @@ const Moves = (() => {
       });
       g.fillStyle = '#c9ced8'; for (let k = 0; k < 6; k++) g.fillRect(60, H - 380 + k * 52, 720 - (k % 3) * 120, 14);
     }) }));
-    sum.position.set(...target); group.add(sum);
+    sum.position.set(...target); group.add(noGlow(sum));
     return { update(sGrow, sSum = -1, now = performance.now()) {
       let left = 0;
       for (let j = 0; j < pages; j++) {
@@ -458,11 +475,11 @@ const Moves = (() => {
     const belt = new THREE.Mesh(new THREE.BoxGeometry(length, .3, size * 1.8), [0, 0, new THREE.MeshStandardMaterial({ map: stripes }), 0, 0, 0]
       .map(m => m || new THREE.MeshStandardMaterial({ color: 0x2a2e38 })));
     belt.position.set(at[0], at[1] + .15, at[2]); group.add(belt);
-    const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshStandardMaterial({ color: colour, roughness: .5 }), items);
+    const boxes = new THREE.InstancedMesh(softBox(size, size, size), new THREE.MeshStandardMaterial({ color: colour, roughness: .5 }), items);
     group.add(boxes);
     const postMat = new THREE.MeshStandardMaterial({ color: hex(Theme.dim) }), arch = new THREE.Group();
-    [[-1, 1.6], [1, 1.6]].forEach(([s, hh]) => { const p = new THREE.Mesh(new THREE.BoxGeometry(.25, 3.2, .25), postMat); p.position.set(0, hh, s * size * 1.3); arch.add(p); });
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(.4, .3, size * 2.9), postMat); topBar.position.set(0, 3.3, 0); arch.add(topBar);
+    [[-1, 1.6], [1, 1.6]].forEach(([s, hh]) => { const p = new THREE.Mesh(softBox(.25, 3.2, .25), postMat); p.position.set(0, hh, s * size * 1.3); arch.add(p); });
+    const topBar = new THREE.Mesh(softBox(.4, .3, size * 2.9), postMat); topBar.position.set(0, 3.3, 0); arch.add(topBar);
     arch.position.set(sx, at[1], at[2]); group.add(arch);
     const tags = labels.map((txt, k) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(4, .8), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTex(800, 160, g => {
@@ -505,12 +522,12 @@ const Moves = (() => {
       map: canvasTex(1000, 200, g => { g.fillStyle = col; g.font = `700 120px ${Theme.canvasFont}`; g.textAlign = align; g.fillText(txt, align === 'right' ? 990 : 10, 145); }) }));
     const L = lanes.map((ln, i) => {
       const z = at[2] + (i - (lanes.length - 1) / 2) * gapZ, col = ln.colour ?? cols[i % 2];
-      const track = new THREE.Mesh(new THREE.BoxGeometry(length, .08, 1.6), new THREE.MeshStandardMaterial({ color: hex(Theme.grid1) }));
+      const track = new THREE.Mesh(softBox(length, .08, 1.6), new THREE.MeshStandardMaterial({ color: hex(Theme.grid1) }));
       track.position.set(at[0], at[1] + .04, z); group.add(track);
       const fin = new THREE.Mesh(new THREE.BoxGeometry(.15, .1, 1.7), new THREE.MeshBasicMaterial({ color: hex(Theme.ink) }));
       fin.position.set(x0 + length, at[1] + .1, z); group.add(fin);
       const trail = new THREE.Mesh(new THREE.BoxGeometry(1, .1, .5), glowMaterial(col, { opacity: .6 })); group.add(trail);
-      const runner = new THREE.Mesh(new THREE.BoxGeometry(.9, .9, .9), new THREE.MeshStandardMaterial({ color: col, roughness: .4 })); group.add(runner);
+      const runner = new THREE.Mesh(softBox(.9, .9, .9), new THREE.MeshStandardMaterial({ color: col, roughness: .4 })); group.add(runner);
       const name = label(ln.label, 'right', Theme.ink); name.position.set(x0 - 2.9, at[1] + .7, z); group.add(name);
       const stamp = label(ln.time, 'left', '#' + new THREE.Color(col).getHexString()); stamp.position.set(x0 + length + 3.2, at[1] + .7, z); group.add(stamp);
       return { ...ln, z, trail, runner, stamp };
@@ -597,7 +614,7 @@ const Moves = (() => {
       if (x === 0 && c !== 0) walls.push([ox, oz + (z + .5) * cell, Math.PI / 2]);
       if (z === 0) walls.push([ox + (x + .5) * cell, oz, 0]);
     }
-    const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(cell + .15, .9, .15), new THREE.MeshStandardMaterial({ color: colour, roughness: .7 }), walls.length);
+    const wallMesh = new THREE.InstancedMesh(softBox(cell + .15, .9, .15), new THREE.MeshStandardMaterial({ color: colour, roughness: .7 }), walls.length);
     group.add(wallMesh);
     const tiles = new THREE.InstancedMesh(new THREE.PlaneGeometry(cell * .8, cell * .8), glowMaterial(walkColour, { opacity: .35 }), path.length);
     group.add(tiles);
@@ -629,14 +646,14 @@ const Moves = (() => {
                            leftColour = hex(Theme.dim), rightColour = hex(Theme.accent) } = {}) {
     const metal = new THREE.MeshStandardMaterial({ color: hex(Theme.ink), roughness: .35, metalness: .3 });
     const post = new THREE.Mesh(new THREE.CylinderGeometry(.15, .25, 5, 16), metal); post.position.set(at[0], at[1] + 2.5, at[2]); group.add(post);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(2.4, .2, 1.4), metal); foot.position.set(at[0], at[1] + .1, at[2]); group.add(foot);
+    const foot = new THREE.Mesh(softBox(2.4, .2, 1.4), metal); foot.position.set(at[0], at[1] + .1, at[2]); group.add(foot);
     const pivot = new THREE.Group(); pivot.position.set(at[0], at[1] + 5.1, at[2]); group.add(pivot);
-    pivot.add(new THREE.Mesh(new THREE.BoxGeometry(beam, .18, .3), metal));
+    pivot.add(new THREE.Mesh(softBox(beam, .18, .3), metal));
     const sides = [[-1, left, leftColour], [1, right, rightColour]].map(([sd, cfg, col]) => {
       const pan = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.2, .15, 32), metal); group.add(pan);
       const str = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, 2.2, 6), metal); group.add(str);
       const mat = new THREE.MeshStandardMaterial({ color: col, roughness: .5 });
-      const W = cfg.weights.map(v => { const m = new THREE.Mesh(new THREE.BoxGeometry(.5 + .35 * v, .25 + .3 * v, .5 + .35 * v), mat); group.add(m); return { m, v, h: .25 + .3 * v }; });
+      const W = cfg.weights.map(v => { const m = new THREE.Mesh(softBox(.5 + .35 * v, .25 + .3 * v, .5 + .35 * v), mat); group.add(m); return { m, v, h: .25 + .3 * v }; });
       const tag = new THREE.Mesh(new THREE.PlaneGeometry(3.2, .8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(640, 160, g => {
         g.fillStyle = '#' + new THREE.Color(col).getHexString(); g.font = `700 96px ${Theme.canvasFont}`; g.textAlign = 'center'; g.fillText(cfg.label, 320, 116);
       }) }));
@@ -670,7 +687,7 @@ const Moves = (() => {
       N.slice(0, i).map((m, j) => [j, (m.p[0] - n.p[0]) ** 2 + (m.p[1] - n.p[1]) ** 2 + (m.p[2] - n.p[2]) ** 2])
         .sort((a, b) => a[1] - b[1]).slice(0, Math.min(links, i)).forEach(([j]) => E.push([j, i]));
     });
-    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(.22, 12, 10), new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: .45 }), nodes);
+    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(.22, 20, 16), new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: .45 }), nodes);
     group.add(mesh);
     const pos = new Float32Array(E.length * 6), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity: .55 }));
@@ -714,8 +731,8 @@ const Moves = (() => {
   // Water rises across a field of houses on different ground heights; houses under water turn red.
   function tide(group, { count = 40, w = 28, d = 18, at = [0, -4.5, -6], from = .2, to = 1.6, dur = 5, water = 0x3b82c4 } = {}) {
     const H = Array.from({ length: count }, () => ({ x: at[0] + (rnd() - .5) * w, z: at[2] + (rnd() - .5) * d, g: rnd() * 3.4 }));
-    const ground = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 1, 1.4), new THREE.MeshStandardMaterial({ color: hex(Theme.grid1), roughness: .9 }), count);
-    const body = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .8, 1), new THREE.MeshStandardMaterial({ color: hex(Theme.card), roughness: .7 }), count);
+    const ground = new THREE.InstancedMesh(softBox(1.4, 1, 1.4), new THREE.MeshStandardMaterial({ color: hex(Theme.grid1), roughness: .9 }), count);
+    const body = new THREE.InstancedMesh(softBox(1, .8, 1), new THREE.MeshStandardMaterial({ color: hex(Theme.card), roughness: .7 }), count);
     const roof = new THREE.InstancedMesh(new THREE.ConeGeometry(.8, .6, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6 }), count);
     [ground, body, roof].forEach(m => group.add(m));
     const ok = new THREE.Color(Theme.dim), bad = new THREE.Color(Theme.alert);

@@ -49,6 +49,12 @@ Read this instead of `moves.js`. Grep `function <name>` in moves.js only for a d
 - `setInstance(mesh, i, x, y, z, scale, rx, ry, rz)`: scale can be a number or `[x, y, z]`.
 - `canvasTex(w, h, draw)`, `glowMaterial(colour, extra)`, `hex('#rrggbb')`, `ease`, `lerp`, `clamp`, `rnd()`.
 - `asset('@inline:path')` turns a packed path into a plain one when unbuilt.
+- **Look (cinematic by default):** glow on bright things, vignette, flowing dust, a gentle camera drift.
+  `Deck.start(..., { look: 'plain' })` or `?plain` switches it off; slow laptops step down on their own.
+  - In your own 3D code, use `softBox(w, h, d)` or `roundedBox(w, h, d, r)` instead of `BoxGeometry` for softer
+    shapes.
+  - Wrap screens, cards and slides that carry text in `noGlow(mesh)` so they stay crisp.
+  - `flowPoints(positions, { colour, size, drift })` gives drifting dust.
 - Use `rnd()` (repeatable), never `Math.random()`.
 - Camera functions `t => pose` must clamp `t` (e.g. `Math.min(t, 12)`), because finished beats are drawn at a
   very large `t`.

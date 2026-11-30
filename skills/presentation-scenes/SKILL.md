@@ -68,7 +68,8 @@ and minutes. Get a yes before building. Use about 1 text scene per 1–2 3D scen
      must clamp `t`.
    - `update({ t, now, e, beat, setCounter })`: drive everything from `e[b]` (seconds into beat b: -1 before,
      1000 after). Use moves first: start from the camera poses in `moves-api.md`. Write new 3D code only for
-     what no move covers, using `hex(Theme.x)` colours and `glowMaterial()` so both themes work.
+     what no move covers, using `hex(Theme.x)` colours and `glowMaterial()` so both themes work. Use `softBox()`
+     rather than plain boxes, and `noGlow(mesh)` on screens or cards with text (see `moves-api.md`, "Look").
    - `hold`: seconds the beat stays up in the backup video (default 8 for 3D, 5 for text). `plate: true` puts a
      dark backing behind the caption, for beats where it sits over a bright screen or busy scene.
    - **The real tool:** `Moves.video({ src })` plays a recording in step with the beat. Keep the file next to the

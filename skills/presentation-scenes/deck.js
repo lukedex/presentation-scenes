@@ -3,6 +3,8 @@
    theme: 'dark' (default), 'light', or { base:'light', accent:'#hex', warm:'#hex', ... } (fields in THEMES below).
    Scene code can read Theme.* (e.g. hex(Theme.accent)) and use glowMaterial(colour) for glowing things.
    brand: a brand kit (see brand-template.js): colours, logo (corner + text beats with logo:true), font, footer.
+   look: 'cinematic' (default: glow, vignette, flowing dust, gentle camera drift) or 'plain' (also ?plain).
+   Helpers for softer shapes: roundedBox(w, h, d, r) / softBox(w, h, d); flowPoints(positions, opts) for drifting dust.
    Keys: →/space/PageDown next · ← back · O overview · N notes · B black · F full screen
          Shift+R record a backup video (plays the whole deck by itself) · Shift+S storyboard with automatic checks
          (also ?storyboard) · Esc close / stop recording · Home start · ?calm for gentler camera moves */
@@ -25,6 +27,44 @@ function setInstance(mesh, i, x, y, z, scale = 1, rx = 0, ry = 0, rz = 0) {   //
   _dummy.position.set(x, y, z); _dummy.rotation.set(rx, ry, rz);
   typeof scale === 'number' ? _dummy.scale.setScalar(scale) : _dummy.scale.set(...scale);
   _dummy.updateMatrix(); mesh.setMatrixAt(i, _dummy.matrix);
+}
+// Rounded box: softer than a plain box, with smooth shading on the rounded edges. r = corner radius.
+function roundedBox(w, h, d, r = Math.min(w, h, d) * .22, seg = 2) {
+  r = Math.min(r, w / 2, h / 2, d / 2) * .999;
+  const g = new THREE.BoxGeometry(w, h, d, seg * 2, seg * 2, seg * 2), p = g.attributes.position, n = g.attributes.normal;
+  const inner = new THREE.Vector3(w / 2 - r, h / 2 - r, d / 2 - r), v = new THREE.Vector3(), c = new THREE.Vector3(), o = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); c.copy(v).clamp(o.copy(inner).negate(), inner);
+    const off = v.clone().sub(c);
+    if (off.lengthSq() > 1e-12) { off.normalize(); v.copy(c).addScaledVector(off, r); p.setXYZ(i, v.x, v.y, v.z); n.setXYZ(i, off.x, off.y, off.z); }
+  }
+  return g;
+}
+const softBox = (w, h, d) => roundedBox(w, h, d);
+// Things that must stay crisp (screens, cards, slides with text) are left out of the glow pass.
+const _noGlow = new Set();
+const noGlow = mesh => { _noGlow.add(mesh); return mesh; };
+// Points that drift slowly in a flowing pattern (shader-animated, so free on the CPU). Soft round dots, faded by distance.
+const _flowMats = [];
+function flowPoints(positions, { colour = 0xffffff, size = 2.2, opacity = .7, drift = 1.2, near = 30, far = 110 } = {}) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { time: { value: 0 }, colour: { value: new THREE.Color(colour) }, size: { value: size }, opacity: { value: opacity },
+                drift: { value: drift }, near: { value: near }, far: { value: far } },
+    vertexShader: `uniform float time, size, drift, near, far; varying float vA;
+      void main() {
+        vec3 p = position;
+        p += vec3(sin(time * .21 + p.y * .17 + p.z * .11), sin(time * .17 + p.x * .13) * .6, cos(time * .19 + p.x * .09 + p.y * .07)) * drift;
+        vec4 mv = modelViewMatrix * vec4(p, 1.);
+        gl_Position = projectionMatrix * mv; gl_PointSize = size;
+        vA = 1. - clamp((-mv.z - near) / (far - near), 0., 1.);
+      }`,
+    fragmentShader: `uniform vec3 colour; uniform float opacity; varying float vA;
+      void main() { float d = length(gl_PointCoord - .5); gl_FragColor = vec4(colour, smoothstep(.5, .1, d) * opacity * vA); }`,
+  });
+  _flowMats.push(m);
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; return pts;
 }
 
 // ---------- Themes: pick one in Deck.start(..., { theme }) ----------
@@ -49,7 +89,70 @@ const Deck = (() => {
   let maxRatio = 2, sbMode = false; const perf = { n: 0, acc: 0, last: 0 };
   const errors = []; addEventListener('error', ev => errors.push(String(ev.message || ev)));
   let renderer, world, camera, scenes, flat, cur = 0, beatStart = 0, camFrom = null, curCam = null, fromScene = 0;
-  let rec = null, fadeToken = 0, logoSrc = null;
+  let rec = null, fadeToken = 0, logoSrc = null, post = null, lights = [];
+  // Vignette strength (edges darken like a film frame). Kept tiny on light themes.
+  const vignette = () => Theme.dark ? .55 : .06;
+
+  // ---------- Look: glow (bloom) + vignette, as a small post-processing pass ----------
+  function makePost() {
+    const gl2 = renderer.capabilities.isWebGL2;
+    const rt = (w, h, ms) => {
+      const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat };
+      if (ms && gl2 && THREE.WebGLMultisampleRenderTarget) { const t = new THREE.WebGLMultisampleRenderTarget(w, h, o); t.samples = 4; return t; }
+      return new THREE.WebGLRenderTarget(w, h, o);
+    };
+    const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; quadScene.add(quad);
+    const vs = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+    const mat = (fs, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs, depthTest: false, depthWrite: false });
+    const bright = mat(`uniform sampler2D tex; uniform float th; varying vec2 vUv;
+      void main() { vec3 c = texture2D(tex, vUv).rgb; float l = dot(c, vec3(.2126, .7152, .0722)); gl_FragColor = vec4(c * smoothstep(th, th + .3, l), 1.); }`,
+      { tex: { value: null }, th: { value: Theme.dark ? .58 : .9 } });
+    const blur = mat(`uniform sampler2D tex; uniform vec2 dir; varying vec2 vUv;
+      void main() { vec3 s = texture2D(tex, vUv).rgb * .227;
+        s += (texture2D(tex, vUv + dir * 1.385).rgb + texture2D(tex, vUv - dir * 1.385).rgb) * .316;
+        s += (texture2D(tex, vUv + dir * 3.231).rgb + texture2D(tex, vUv - dir * 3.231).rgb) * .070; gl_FragColor = vec4(s, 1.); }`,
+      { tex: { value: null }, dir: { value: new THREE.Vector2() } });
+    const final = mat(`uniform sampler2D scene, b1, b2; uniform float strength, vig, glow; uniform vec3 tint; varying vec2 vUv;
+      void main() {
+        vec3 c = texture2D(scene, vUv).rgb + (texture2D(b1, vUv).rgb * .7 + texture2D(b2, vUv).rgb * .9) * strength;
+        float d = distance(vUv, vec2(.5));
+        c += tint * (1. - smoothstep(0., .8, d)) * glow;
+        c *= 1. - vig * d * d * 1.6;
+        gl_FragColor = vec4(c, 1.);
+      }`,
+      { scene: { value: null }, b1: { value: null }, b2: { value: null }, strength: { value: Theme.dark ? .65 : .2 },
+        vig: { value: vignette() }, glow: { value: Theme.dark ? .05 : 0 }, tint: { value: new THREE.Color(Theme.accent) } });
+    let main = rt(4, 4, true), g0 = rt(2, 2), a1 = rt(2, 2), b1 = rt(2, 2), a2 = rt(1, 1), b2 = rt(1, 1);
+    const black = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
+    const pass = (m, target) => { quad.material = m; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); };
+    const blurPass = (src, dst, w, h, dx, dy) => { blur.uniforms.tex.value = src.texture; blur.uniforms.dir.value.set(dx / w, dy / h); pass(blur, dst); };
+    return {
+      size(w, h) {
+        const pr = renderer.getPixelRatio(), W = Math.max(1, Math.round(w * pr)), H = Math.max(1, Math.round(h * pr));
+        main.setSize(W, H); g0.setSize(W >> 1, H >> 1); a1.setSize(W >> 1, H >> 1); b1.setSize(W >> 1, H >> 1); a2.setSize(W >> 2, H >> 2); b2.setSize(W >> 2, H >> 2);
+      },
+      render() {
+        renderer.setRenderTarget(main); renderer.render(world, camera);
+        const w1 = a1.width, h1 = a1.height, w2 = a2.width, h2 = a2.height;
+        let src = main;
+        if (_noGlow.size) {   // second, half-size render with crisp things painted black, so they block glow but don't make it
+          const swapped = [];
+          _noGlow.forEach(m => { if (m.visible) { swapped.push([m, m.material]); m.material = black; } });
+          renderer.setRenderTarget(g0); renderer.render(world, camera);
+          swapped.forEach(([m, mat]) => m.material = mat);
+          src = g0;
+        }
+        bright.uniforms.tex.value = src.texture; pass(bright, a1);
+        blurPass(a1, b1, w1, h1, 1, 0); blurPass(b1, a1, w1, h1, 0, 1);           // half-size glow
+        blurPass(a1, b2, w2, h2, 1, 0); blurPass(b2, a2, w2, h2, 0, 1);           // quarter-size, wider glow
+        blurPass(a2, b2, w2, h2, 2, 0); blurPass(b2, a2, w2, h2, 0, 2);
+        final.uniforms.scene.value = main.texture; final.uniforms.b1.value = a1.texture; final.uniforms.b2.value = a2.texture;
+        pass(final, null);
+      },
+      dispose() { [main, g0, a1, b1, a2, b2].forEach(t => t.dispose()); },
+    };
+  }
   const luminance = c => { const v = new THREE.Color(c); return [v.r, v.g, v.b].map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], 0); };
   const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
   const $ = id => document.getElementById(id);
@@ -114,13 +217,12 @@ const Deck = (() => {
   }
 
   // ---------- Scene setup ----------
-  function textField(group) {   // drifting dust behind text scenes
-    const n = 1800, pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { pos[i*3] = (rnd() - .5) * 90; pos[i*3+1] = (rnd() - .5) * 44; pos[i*3+2] = -45 + rnd() * 60; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(g, new THREE.PointsMaterial({ color:hex(Theme.dust), size:2.2, sizeAttenuation:false, transparent:true, opacity:.8 }));
+  function textField(group) {   // flowing dust behind text scenes
+    const n = 2200, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { pos[i*3] = (rnd() - .5) * 90; pos[i*3+1] = (rnd() - .5) * 44; pos[i*3+2] = -45 + rnd() * 52; }
+    const pts = flowPoints(pos, { colour: hex(Theme.dust), size: 2.6 * renderer.getPixelRatio(), opacity: .85, drift: 1.6 });
     group.add(pts);
-    return ({ now }) => { pts.rotation.y = now * .00002; pts.position.y = Math.sin(now * .0002) * .4; };
+    return ({ now }) => { pts.rotation.y = Math.sin(now * .00005) * .08; };
   }
   const defaultCam = t => { const d = Math.min(t, 12); return { p:[0, 0, 16 - d*.25], l:[0, 0, 0] }; };
 
@@ -132,8 +234,14 @@ const Deck = (() => {
     world.background = new THREE.Color(Theme.bg);
     world.fog = new THREE.Fog(world.background, 45, 120);
     camera = new THREE.PerspectiveCamera(40, 16/9, 0.1, 400);
-    world.add(new THREE.AmbientLight(0xffffff, Theme.ambient));
-    const sun = new THREE.DirectionalLight(0xffffff, .8); sun.position.set(6, 12, 10); world.add(sun);
+    // Three-point light: soft sky/ground fill tinted by the theme, a warm key, a cool rim from behind.
+    world.add(new THREE.AmbientLight(0xffffff, Theme.ambient * .45));
+    world.add(new THREE.HemisphereLight(new THREE.Color(Theme.accent).lerp(new THREE.Color(0xffffff), .7), new THREE.Color(Theme.bg), Theme.dark ? .55 : .5));
+    const key = new THREE.DirectionalLight(0xfff1e0, Theme.dark ? .95 : .8); key.position.set(8, 14, 12); world.add(key); world.add(key.target);
+    const rim = new THREE.DirectionalLight(new THREE.Color(Theme.accent).lerp(new THREE.Color(0xffffff), .5), Theme.dark ? .7 : .35);
+    rim.position.set(-10, 8, -14); world.add(rim); world.add(rim.target);
+    lights = [key, rim];
+    if (opts.look !== 'plain' && !new URLSearchParams(location.search).has('plain')) post = makePost();
     scenes = defs.map((d, i) => {
       const group = new THREE.Group(); const at = d.at || [i * SPACING, 0, 0];
       group.position.set(...at); world.add(group);
@@ -144,8 +252,7 @@ const Deck = (() => {
     {   // faint dust along the whole route, so flights between scenes feel like travel
       const len = (scenes.length - 1) * SPACING + 200, n = Math.min(12000, 40 * len), pos = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { pos[i*3] = -100 + rnd() * len; pos[i*3+1] = -30 + rnd() * 80; pos[i*3+2] = -80 + rnd() * 130; }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      world.add(new THREE.Points(g, new THREE.PointsMaterial({ color:hex(Theme.dust), size:1.6, sizeAttenuation:false, transparent:true, opacity:.5 })));
+      world.add(flowPoints(pos, { colour: hex(Theme.dust), size: 1.9 * renderer.getPixelRatio(), opacity: .55, drift: 2.2, far: 140 }));
     }
     flat = []; scenes.forEach((S, si) => S.beats.forEach((B, bi) => flat.push({ si, bi })));
     const b = opts.brand;
@@ -227,11 +334,15 @@ const Deck = (() => {
   function frame(now) {
     if (!looping) return;   // a frame queued before the storyboard took over the page
     step(now);
-    // Weak laptop? If frames average over 22 ms after start-up, render at 1x sharpness instead of 2x.
-    if (perf.n < 150 && maxRatio > 1) {
+    // Weak laptop? If frames average over 22 ms after start-up, step down: first 1x sharpness, then no glow pass.
+    if (perf.n < 150 && (maxRatio > 1 || post)) {
       if (perf.last && perf.n > 30) perf.acc += now - perf.last;
       perf.last = now; perf.n++;
-      if (perf.n === 150 && perf.acc / 119 > 22) { maxRatio = 1; resize(); console.info('Deck: slow frames, switched to 1x sharpness.'); }
+      if (perf.n === 150 && perf.acc / 119 > 22) {
+        if (maxRatio > 1 && devicePixelRatio > 1) { maxRatio = 1; console.info('Deck: slow frames, switched to 1x sharpness.'); }
+        else if (post) { post.dispose(); post = null; console.info('Deck: slow frames, switched off the glow effect.'); }
+        resize(); perf.n = 0; perf.acc = 0; perf.last = 0;
+      }
     }
     if (looping) requestAnimationFrame(frame);
   }
@@ -242,7 +353,11 @@ const Deck = (() => {
     const crossing = camFrom && fromScene !== si, k = camFrom ? ease(t / (crossing ? FLY : MOVE)) : 1, A = camFrom || target;
     curCam = { p:[0,1,2].map(j => lerp(A.p[j], target.p[j], k)), l:[0,1,2].map(j => lerp(A.l[j], target.l[j], k)) };
     const lift = crossing ? Math.sin(k * Math.PI) * LIFT : 0;
-    camera.position.set(curCam.p[0], curCam.p[1] + lift, curCam.p[2]); camera.lookAt(...curCam.l);
+    // A slow, gentle drift so the frame never sits dead still (off in calm mode and in the storyboard).
+    const sw = CALM || sbMode ? 0 : 1, d = Math.hypot(curCam.p[0] - curCam.l[0], curCam.p[1] - curCam.l[1], curCam.p[2] - curCam.l[2]) * .012 * sw;
+    camera.position.set(curCam.p[0] + Math.sin(now * .00031) * d, curCam.p[1] + lift + Math.sin(now * .00023 + 1) * d * .6, curCam.p[2] + Math.sin(now * .00019 + 2) * d * .4);
+    camera.lookAt(...curCam.l);
+    _flowMats.forEach(m => m.uniforms.time.value = sbMode ? 0 : now / 1000 * (CALM ? .4 : 1));
     setCounter(null);
     scenes.forEach((X, sj) => {
       const near = Math.abs(sj - si) <= 1; X.group.visible = near;
@@ -251,12 +366,13 @@ const Deck = (() => {
       X.update({ t, now, e, beat: sj === si ? bi : sj < si ? X.beats.length : -1, current: sj === si, setCounter: sj === si ? setCounter : noop });
     });
     if (S.kind === 'text' && B.count) setStage(B, t);
-    renderer.render(world, camera);
+    if (post) post.render(); else renderer.render(world, camera);
     if (rec) composite(rec.c, rec.ctx);
   }
   function resize() {   // also re-reads screen sharpness, e.g. when the window moves from laptop to projector
     renderer.setPixelRatio(Math.min(devicePixelRatio, maxRatio));
     renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    if (post) post.size(innerWidth, innerHeight);
   }
 
   // ---------- Backup video (R): plays the whole deck by itself and saves a video ----------
@@ -337,8 +453,11 @@ const Deck = (() => {
     const x = c.getContext('2d'); x.drawImage(renderer.domElement, 0, 0, c.width, c.height);
     const d = x.getImageData(0, 0, c.width, c.height).data, bg = new THREE.Color(Theme.bg), k = c.width / innerWidth;
     let any = 0, top = 0;   // any: differs at all from the background (pale objects on a light theme count); top: clearly differs
+    const vg = post ? vignette() : 0, gl = post && Theme.dark ? .05 : 0, tc = new THREE.Color(Theme.accent);
     for (let p = 0; p < d.length; p += 4) {
-      const diff = Math.abs(d[p] - bg.r * 255) + Math.abs(d[p + 1] - bg.g * 255) + Math.abs(d[p + 2] - bg.b * 255);
+      const px = (p / 4) % c.width, py = Math.floor(p / 4 / c.width), dd = Math.hypot((px + .5) / c.width - .5, (py + .5) / c.height - .5);
+      const shade = 1 - vg * dd * dd * 1.6, add = gl * (1 - clamp(dd / .8));   // expected background after vignette + centre tint
+      const diff = Math.abs(d[p] - (bg.r + tc.r * add) * shade * 255) + Math.abs(d[p + 1] - (bg.g + tc.g * add) * shade * 255) + Math.abs(d[p + 2] - (bg.b + tc.b * add) * shade * 255);
       if (diff > 20) any++;
       if (diff > 60 && p / 4 < c.width * 2) top++;
     }
