@@ -13,6 +13,7 @@ Files in this skill's folder (`${CLAUDE_SKILL_DIR}` in Claude Code):
 - `template.html`: a small example deck to copy. `examples/moves-gallery.html`: one working scene per move.
   Read it to see each move's options and timing.
 - `brand-template.js`: brand kit (colours, logo, font, footer). See step 1b.
+- `review.md`: the review checklist (step 4b). The plugin also ships a `deck-reviewer` agent that uses it.
 - `build.py`: packs a deck into one file, including any `'@inline:path'` logo/font files.
   `vendor/three.min.js`: three.js r128 (MIT).
 
@@ -102,9 +103,25 @@ beat, and minutes. Show it and get a yes before building.
 - Fix framing with `cam`. Moving the look point left pushes the scene right, away from the bottom-left caption.
 - No browser tool? Ask the user to click through it.
 
+## 4b. Independent review
+After your own checks, get a second pair of eyes before calling it finished.
+- **Storyboard:** open the built deck with `?storyboard` (or press S). Every beat appears as a still with its
+  caption and notes on one page. Screenshot it and show the user; it's also a printable handout.
+- **Reviewer:** launch the `deck-reviewer` agent (from this plugin it may be listed as
+  `presentation-scenes:deck-reviewer`). Give it:
+  - the source path and the storyboard URL;
+  - the purpose, audience, the ask and the length;
+  - the path to `${CLAUDE_SKILL_DIR}/review.md`.
+
+  Don't give it your own opinion of the deck.
+- Fix every **must fix** item yourself and rebuild. Show the user the **should fix** list with your
+  recommendation, and let them choose.
+- No agents available (e.g. claude.ai)? Do a separate review pass yourself against `review.md`, after a break
+  from building: re-read the source from the top as if you'd never seen it.
+
 ## 5. Hand over
 - Keys: click/→/PageDown next, ← back, O overview (jump to any scene), N notes on screen, F full screen,
-  B black screen, R record backup, Esc stop recording or close.
+  B black screen, R record backup, S storyboard (printable), Esc stop recording or close.
 - **Backup video:** press R in full screen. The deck plays itself and saves an MP4 (WebM on older browsers).
   Keep the window visible while it records; it takes about the length of the deck. Accent colours in text come
   out white in the video.

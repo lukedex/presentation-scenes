@@ -4,7 +4,8 @@
    Scene code can read Theme.* (e.g. hex(Theme.accent)) and use glowMaterial(colour) for glowing things.
    brand: a brand kit (see brand-template.js): colours, logo (corner + text beats with logo:true), font, footer.
    Keys: →/space/PageDown next · ← back · O overview · N notes · B black · F full screen
-         R record a backup video (plays the whole deck by itself) · Esc close / stop recording · Home start */
+         R record a backup video (plays the whole deck by itself) · S storyboard (every beat on one page; also ?storyboard)
+         Esc close / stop recording · Home start */
 
 // ---------- Helpers for scene code (global on purpose) ----------
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -100,7 +101,7 @@ const Deck = (() => {
       <div id="stage"><img class="slogo" alt=""><div class="big"></div><div class="small"></div></div>
       <img id="logo" alt="">
       <div id="foot"></div><div id="progress"></div><div id="notes"></div>
-      <div id="hint">Click or → next · ← back · O overview · N notes · F full screen · B black · R record backup</div>
+      <div id="hint">Click or → next · ← back · O overview · N notes · F full screen · B black · R record backup · S storyboard</div>
       <div id="black"></div><div id="rec">● Recording, keep this window visible · Esc to stop</div>
       <div id="overview"><h2>Scenes</h2><div class="grid"></div></div>`);
   }
@@ -210,7 +211,9 @@ const Deck = (() => {
   }
 
   // ---------- Frame ----------
-  function frame(now) {
+  let looping = true;
+  function frame(now) { step(now); if (looping) requestAnimationFrame(frame); }
+  function step(now) {
     const t = (now - beatStart) / 1000;
     const { S, B, si, bi } = beatAt(cur);
     const target = pose(S, B.cam || (S.kind === 'text' ? defaultCam : null), t);
@@ -227,8 +230,7 @@ const Deck = (() => {
     });
     if (S.kind === 'text' && B.count) setStage(B, t);
     renderer.render(world, camera);
-    if (rec) composite();
-    requestAnimationFrame(frame);
+    if (rec) composite(rec.c, rec.ctx);
   }
   function resize() {
     renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -263,8 +265,8 @@ const Deck = (() => {
       go(cur + 1); scheduleNext();
     }, hold);
   }
-  function composite() {   // draw the 3D frame plus the HTML text into the recording
-    const { c, ctx } = rec, k = c.width / innerWidth;
+  function composite(c, ctx) {   // draw the 3D frame plus the HTML text and logo onto a 2D canvas
+    const k = c.width / innerWidth;
     ctx.globalAlpha = 1; ctx.drawImage(renderer.domElement, 0, 0, c.width, c.height);
     [[$('logo'), 1], [$('stage').querySelector('.slogo'), parseFloat(getComputedStyle($('stage')).opacity)]].forEach(([img, op]) => {
       if (!logoSrc || !img.complete || getComputedStyle(img).display === 'none' || op < .02) return;
@@ -288,6 +290,43 @@ const Deck = (() => {
     }
   }
 
+  // ---------- Storyboard (?storyboard or S): every beat as a still, with caption and notes, on one page ----------
+  // For reviewing the whole deck at a glance, and printing as a handout or speaker-notes sheet.
+  async function storyboard() {
+    looping = false; if (rec) rec.r.stop();
+    const st = document.createElement('style');
+    st.textContent = '#caption,#stage,#counter{transition:none !important}'; document.head.appendChild(st);
+    ['overview', 'notes', 'black'].forEach(id => toggle(id, false)); $('hint').style.display = 'none';
+    const W = 640, H = Math.round(W * innerHeight / innerWidth), shots = [];
+    const plain = h => (h || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    for (let i = 0; i < flat.length; i++) {
+      const { S, B, si, bi } = beatAt(i);
+      cur = i; camFrom = null; fadeToken++; beatStart = performance.now() - 1e5;
+      const text = S.kind === 'text';
+      $('caption').innerHTML = text ? '' : (B.caption || ''); $('caption').style.opacity = !text && B.caption ? 1 : 0;
+      if (text) setStage(B, 1e5); $('stage').style.opacity = text ? 1 : 0;
+      await new Promise(r => requestAnimationFrame(r));
+      step(performance.now());
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      composite(c, c.getContext('2d'));
+      const said = text ? plain([B.big && B.count ? B.big.replace('{n}', (B.count.fmt ? B.count.fmt(B.count.to) : B.count.to.toLocaleString('en-GB'))) : B.big, B.small].filter(Boolean).join(' / ')) : plain(B.caption);
+      shots.push({ img: c.toDataURL('image/jpeg', .85), label: `${si + 1}.${bi + 1} ${S.title || ''}`, said, note: B.note || '' });
+    }
+    document.body.innerHTML = `<div id="sb"><header><h1>${document.title} · storyboard</h1>
+      <p>${scenes.length} scenes · ${flat.length} beats · <a href="${location.href.split('?')[0]}">back to the deck</a> · print with Ctrl+P</p></header>
+      <main>${shots.map(s => `<figure><img src="${s.img}" alt=""><figcaption><b>${s.label}</b>${s.said ? `<span class="said">${s.said}</span>` : ''}<span class="note">${s.note}</span></figcaption></figure>`).join('')}</main></div>`;
+    const css = document.createElement('style');
+    css.textContent = `html,body{overflow:auto !important;height:auto !important}#sb{padding:24px 4vw;color:var(--ink);font-family:var(--font)}
+      #sb h1{font-size:22px;margin:0 0 4px}#sb header p{color:var(--dim);margin:0 0 20px}#sb a{color:var(--accent)}
+      #sb main{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:20px}
+      #sb figure{margin:0;break-inside:avoid}#sb img{width:100%;border-radius:6px;display:block;border:1px solid var(--dim)}
+      #sb figcaption{font-size:14px;line-height:1.4;margin-top:6px}#sb b{display:block;color:var(--dim);font-weight:600}
+      #sb .said{display:block;font-weight:600;margin:2px 0}#sb .note{display:block;color:var(--dim)}
+      @media print{#sb main{grid-template-columns:1fr 1fr}#sb a{display:none}}`;
+    document.head.appendChild(css);
+    window.storyboardDone = true;
+  }
+
   // ---------- Keys ----------
   function toggle(id, on) { const el = $(id); el.style.display = (on ?? el.style.display !== 'block') ? 'block' : 'none'; }
   function keys(ev) {
@@ -301,6 +340,7 @@ const Deck = (() => {
     else if (key === 'b' || key === '.') toggle('black');
     else if (key === 'o') toggle('overview');
     else if (key === 'r') startRecording();
+    else if (key === 's') storyboard();
     else if (key === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     else if (key === 'escape') { if (rec) rec.r.stop(); toggle('overview', false); }
   }
@@ -319,6 +359,7 @@ const Deck = (() => {
     setTimeout(() => $('hint').style.opacity = 0, 6000);
     cur = 0; go(0, { instant:true });
     requestAnimationFrame(frame);
+    if (new URLSearchParams(location.search).has('storyboard')) setTimeout(storyboard, 300);
   }
   return { start, go, contrast, get index() { return cur; }, get beats() { return flat.length; } };
 })();

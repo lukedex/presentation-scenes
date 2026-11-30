@@ -31,7 +31,11 @@ Ask for "a presentation deck about …". Claude asks who it's for, what the ask 
 proposes the scene list, builds the deck and checks every scene.
 
 Presenting: click or → for next, ← back, O overview, N notes, F full screen, B black screen. Press R to record a
-backup MP4 of the whole deck playing itself.
+backup MP4 of the whole deck playing itself, or S for a storyboard: every beat as a still with its caption and
+notes, ready to print.
+
+The plugin also includes a **deck-reviewer** agent. Claude runs it after building to check the story, the numbers,
+the wording, privacy and the visuals with fresh eyes, then fixes what it finds.
 
 ## Licence
 Skill: MIT (see `LICENSE`). Includes three.js r128 (MIT, see `skills/presentation-scenes/vendor/`).
