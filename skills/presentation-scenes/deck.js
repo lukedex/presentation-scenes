@@ -4,8 +4,8 @@
    Scene code can read Theme.* (e.g. hex(Theme.accent)) and use glowMaterial(colour) for glowing things.
    brand: a brand kit (see brand-template.js): colours, logo (corner + text beats with logo:true), font, footer.
    Keys: →/space/PageDown next · ← back · O overview · N notes · B black · F full screen
-         R record a backup video (plays the whole deck by itself) · S storyboard (every beat on one page; also ?storyboard)
-         Esc close / stop recording · Home start */
+         Shift+R record a backup video (plays the whole deck by itself) · Shift+S storyboard with automatic checks
+         (also ?storyboard) · Esc close / stop recording · Home start · ?calm for gentler camera moves */
 
 // ---------- Helpers for scene code (global on purpose) ----------
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -17,6 +17,8 @@ function canvasTex(w, h, draw) {   // draw text or charts on a canvas and use it
   draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
+// Strings starting @inline: are packed by build.py; without a build, use the path as it is (relative to the page).
+const asset = s => typeof s === 'string' && s.startsWith('@inline:') ? s.slice(8) : s;
 const _dummy = new THREE.Object3D();
 function setInstance(mesh, i, x, y, z, scale = 1, rx = 0, ry = 0, rz = 0) {   // place one instance of an InstancedMesh
   mesh.frustumCulled = false;
@@ -28,9 +30,9 @@ function setInstance(mesh, i, x, y, z, scale = 1, rx = 0, ry = 0, rz = 0) {   //
 // ---------- Themes: pick one in Deck.start(..., { theme }) ----------
 // 'dark' (dark rooms, most wow), 'light' (bright meeting rooms), or { base:'dark'|'light', accent:'#hex', ... } for brand colours.
 const THEMES = {
-  dark:  { dark: true,  bg:'#0b1020', ink:'#f4f1ea', dim:'#9aa3b8', accent:'#3fe0c5', warm:'#ffc861', bar:'#118dff', card:'#f3ead6',
+  dark:  { dark: true,  bg:'#0b1020', ink:'#f4f1ea', dim:'#9aa3b8', accent:'#3fe0c5', warm:'#ffc861', bar:'#118dff', card:'#f3ead6', alert:'#ff5c5c',
            grid1:'#2a3557', grid2:'#1a2240', dust:'#6f7fb0', ambient:.55, font:'"Segoe UI", system-ui, sans-serif' },
-  light: { dark: false, bg:'#f4f2ed', ink:'#1b2232', dim:'#5f6878', accent:'#0e9a86', warm:'#e07b00', bar:'#2463eb', card:'#e6dfcf',
+  light: { dark: false, bg:'#f4f2ed', ink:'#1b2232', dim:'#5f6878', accent:'#0e9a86', warm:'#e07b00', bar:'#2463eb', card:'#e6dfcf', alert:'#d42d2d',
            grid1:'#c3c9d4', grid2:'#dde1e8', dust:'#a7b0c0', ambient:.8, font:'"Segoe UI", system-ui, sans-serif' },
 };
 let Theme = THEMES.dark;
@@ -41,7 +43,11 @@ const glowMaterial = (colour, extra = {}) => new THREE.MeshBasicMaterial({ color
 
 const Deck = (() => {
   const SPACING = 160;           // distance between scenes; the camera flies between them
-  const MOVE = 2.4, FLY = 3.4;    // seconds for a camera move inside a scene / between scenes
+  // Calm mode (?calm, or the viewer's "reduce motion" setting): shorter, flatter camera moves.
+  const CALM = new URLSearchParams(location.search).has('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const MOVE = CALM ? 1.2 : 2.4, FLY = CALM ? 1.6 : 3.4, LIFT = CALM ? 0 : 14;   // seconds / height for camera moves
+  let maxRatio = 2, sbMode = false; const perf = { n: 0, acc: 0, last: 0 };
+  const errors = []; addEventListener('error', ev => errors.push(String(ev.message || ev)));
   let renderer, world, camera, scenes, flat, cur = 0, beatStart = 0, camFrom = null, curCam = null, fromScene = 0;
   let rec = null, fadeToken = 0, logoSrc = null;
   const luminance = c => { const v = new THREE.Color(c); return [v.r, v.g, v.b].map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], 0); };
@@ -79,7 +85,7 @@ const Deck = (() => {
   #logo.bottom-left { bottom:3vh; left:5vw; } #logo.none { display:none !important; }
   #stage .slogo { display:none; height:clamp(48px,10vh,130px); margin:0 auto 3.5vh; }`;
 
-  const COLOUR_KEYS = ['accent', 'warm', 'bar', 'ink', 'bg', 'dim', 'card', 'grid1', 'grid2', 'dust'];
+  const COLOUR_KEYS = ['accent', 'warm', 'bar', 'ink', 'bg', 'dim', 'card', 'grid1', 'grid2', 'dust', 'alert'];
   function applyTheme(t, brand) {
     const tObj = typeof t === 'object' && t ? t : {};
     const baseName = brand?.base || tObj.base || (typeof t === 'string' ? t : 'dark');
@@ -101,7 +107,7 @@ const Deck = (() => {
       <div id="stage"><img class="slogo" alt=""><div class="big"></div><div class="small"></div></div>
       <img id="logo" alt="">
       <div id="foot"></div><div id="progress"></div><div id="notes"></div>
-      <div id="hint">Click or → next · ← back · O overview · N notes · F full screen · B black · R record backup · S storyboard</div>
+      <div id="hint">Click or → next · ← back · O overview · N notes · F full screen · B black · Shift+R record backup · Shift+S storyboard</div>
       <div id="black"></div><div id="rec">● Recording, keep this window visible · Esc to stop</div>
       <div id="overview"><h2>Scenes</h2><div class="grid"></div></div>`);
   }
@@ -119,7 +125,7 @@ const Deck = (() => {
 
   function setup(defs, opts) {
     renderer = new THREE.WebGLRenderer({ antialias:true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, maxRatio));
     document.body.prepend(renderer.domElement);
     world = new THREE.Scene();
     world.background = new THREE.Color(Theme.bg);
@@ -142,11 +148,15 @@ const Deck = (() => {
     }
     flat = []; scenes.forEach((S, si) => S.beats.forEach((B, bi) => flat.push({ si, bi })));
     const b = opts.brand;
-    $('foot').textContent = opts.foot ?? b?.footer ?? 'Illustrative numbers only.';
-    logoSrc = b ? (Theme.dark ? (b.logoDark || b.logo) : b.logo) : null;
+    // The made-up-numbers label always stays unless the deck says real numbers are allowed (opts.realNumbers).
+    const foot = opts.foot ?? b?.footer ?? '';
+    $('foot').textContent = opts.realNumbers || /illustrative/i.test(foot) ? foot : [foot, 'Illustrative numbers only.'].filter(Boolean).join(' · ');
+    logoSrc = b ? asset(Theme.dark ? (b.logoDark || b.logo) : b.logo) : null;
     if (logoSrc) {
-      const L = $('logo'); L.src = logoSrc; L.className = b.logoPosition || 'top-left'; L.style.height = (b.logoHeight || 34) + 'px';
-      L.style.display = 'block'; $('stage').querySelector('.slogo').src = logoSrc;
+      const L = $('logo'), S2 = $('stage').querySelector('.slogo');
+      L.onerror = () => { console.warn(`Logo not found: ${logoSrc}. Check the path in the brand kit.`); L.style.display = 'none'; logoSrc = null; };
+      L.src = logoSrc; L.className = b.logoPosition || 'top-left'; L.style.height = (b.logoHeight || 34) + 'px';
+      L.style.display = 'block'; S2.src = logoSrc;
     }
     // Readability check for brand colours (WCAG contrast). Shows in the browser console.
     [['ink', 4.5, 'text'], ['dim', 3, 'small text'], ['accent', 3, 'highlights']].forEach(([k, min, what]) => {
@@ -173,8 +183,8 @@ const Deck = (() => {
     camFrom = (o.instant || !curCam) ? null : curCam; fromScene = prev;
     cur = i;
     const { S, B, si, bi } = beatAt(i);
-    const drift = typeof (B.cam || (S.kind === 'text' ? defaultCam : null)) === 'function';
-    beatStart = performance.now() - (o.instant && !drift ? 1e5 : 0);
+    // instant (going back, jumping): show the beat finished. fresh: play it from the start (opening, Home, recording).
+    beatStart = performance.now() - (o.instant && !o.fresh ? 1e5 : 0);
     // Overlays
     const tok = ++fadeToken, crossing = camFrom && prev !== si, isText = S.kind === 'text';
     const wait = o.instant ? 0 : crossing ? 1700 : isText ? 450 : 900;
@@ -212,14 +222,23 @@ const Deck = (() => {
 
   // ---------- Frame ----------
   let looping = true;
-  function frame(now) { step(now); if (looping) requestAnimationFrame(frame); }
+  function frame(now) {
+    step(now);
+    // Weak laptop? If frames average over 22 ms after start-up, render at 1x sharpness instead of 2x.
+    if (perf.n < 150 && maxRatio > 1) {
+      if (perf.last && perf.n > 30) perf.acc += now - perf.last;
+      perf.last = now; perf.n++;
+      if (perf.n === 150 && perf.acc / 119 > 22) { maxRatio = 1; resize(); console.info('Deck: slow frames, switched to 1x sharpness.'); }
+    }
+    if (looping) requestAnimationFrame(frame);
+  }
   function step(now) {
     const t = (now - beatStart) / 1000;
     const { S, B, si, bi } = beatAt(cur);
     const target = pose(S, B.cam || (S.kind === 'text' ? defaultCam : null), t);
     const crossing = camFrom && fromScene !== si, k = camFrom ? ease(t / (crossing ? FLY : MOVE)) : 1, A = camFrom || target;
     curCam = { p:[0,1,2].map(j => lerp(A.p[j], target.p[j], k)), l:[0,1,2].map(j => lerp(A.l[j], target.l[j], k)) };
-    const lift = crossing ? Math.sin(k * Math.PI) * 14 : 0;
+    const lift = crossing ? Math.sin(k * Math.PI) * LIFT : 0;
     camera.position.set(curCam.p[0], curCam.p[1] + lift, curCam.p[2]); camera.lookAt(...curCam.l);
     setCounter(null);
     scenes.forEach((X, sj) => {
@@ -232,7 +251,8 @@ const Deck = (() => {
     renderer.render(world, camera);
     if (rec) composite(rec.c, rec.ctx);
   }
-  function resize() {
+  function resize() {   // also re-reads screen sharpness, e.g. when the window moves from laptop to projector
+    renderer.setPixelRatio(Math.min(devicePixelRatio, maxRatio));
     renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   }
 
@@ -254,11 +274,11 @@ const Deck = (() => {
     };
     rec = { c, ctx: c.getContext('2d'), r, timer: null };
     $('rec').style.display = 'block'; $('hint').style.opacity = 0; toggle('notes', false); toggle('overview', false);
-    go(0, { instant:true }); r.start(1000); scheduleNext();
+    go(0, { instant:true, fresh:true }); r.start(1000); scheduleNext();
   }
   function scheduleNext() {
     const { S, B, si, bi } = beatAt(cur);
-    const hold = (B.hold ?? (S.kind === 'text' ? 5 : 8) + (bi === 0 && si > 0 ? 2 : 0)) * 1000;
+    const hold = ((B.hold ?? (S.kind === 'text' ? 5 : 8)) + (bi === 0 && si > 0 ? 2 : 0)) * 1000;   // +2 s for the flight in
     rec.timer = setTimeout(() => {
       if (!rec) return;
       if (cur >= flat.length - 1) { rec.r.stop(); return; }
@@ -290,39 +310,80 @@ const Deck = (() => {
     }
   }
 
-  // ---------- Storyboard (?storyboard or S): every beat as a still, with caption and notes, on one page ----------
-  // For reviewing the whole deck at a glance, and printing as a handout or speaker-notes sheet.
+  // ---------- Storyboard (?storyboard or Shift+S) with automatic checks ----------
+  // Every beat as a still with caption and notes on one page, plus pixel checks per beat. Results also go to
+  // window.deckLint = { flagged:[{ beat, issues }], errors:[...], beats } so Claude can read them in one call.
+  const lum255 = (r, g, b) => [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; })
+    .reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], 0);
+  async function settle(i) {   // show beat i finished and render it once
+    const { S, B } = beatAt(i);
+    cur = i; camFrom = null; fadeToken++; beatStart = performance.now() - 1e5;
+    const text = S.kind === 'text';
+    $('caption').innerHTML = text ? '' : (B.caption || ''); $('caption').style.opacity = !text && B.caption ? 1 : 0;
+    if (text) setStage(B, 1e5); $('stage').style.opacity = text ? 1 : 0;
+    await new Promise(r => setTimeout(r, 0));   // a timer, not a frame: still runs in a background tab
+    step(performance.now());
+  }
+  function check(S) {   // pixel checks on the frame just rendered; plain-English problems
+    const out = [], c = document.createElement('canvas'); c.width = 192; c.height = Math.round(192 * innerHeight / innerWidth);
+    const x = c.getContext('2d'); x.drawImage(renderer.domElement, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height).data, bg = new THREE.Color(Theme.bg), k = c.width / innerWidth;
+    let any = 0, top = 0;   // any: differs at all from the background (pale objects on a light theme count); top: clearly differs
+    for (let p = 0; p < d.length; p += 4) {
+      const diff = Math.abs(d[p] - bg.r * 255) + Math.abs(d[p + 1] - bg.g * 255) + Math.abs(d[p + 2] - bg.b * 255);
+      if (diff > 20) any++;
+      if (diff > 60 && p / 4 < c.width * 2) top++;
+    }
+    if (S.kind !== 'text' && any / (d.length / 4) < .01) out.push('looks almost empty');
+    if (top / (c.width * 2) > .08) out.push('something touches the top edge (cut off?)');
+    const Li = luminance(Theme.ink);
+    [['caption', 'caption'], ['counter', 'counter']].forEach(([id, name]) => {
+      const el = $(id); if (parseFloat(el.style.opacity) < .5 || !el.innerText.trim()) return;
+      const r = el.getBoundingClientRect(), x0 = Math.max(0, Math.floor(r.left * k)), y0 = Math.max(0, Math.floor(r.top * k));
+      const w = Math.max(1, Math.min(c.width - x0, Math.ceil(r.width * k))), h = Math.max(1, Math.min(c.height - y0, Math.ceil(r.height * k)));
+      const a = x.getImageData(x0, y0, w, h).data; let bad = 0;
+      for (let p = 0; p < a.length; p += 4) { const L = lum255(a[p], a[p + 1], a[p + 2]); if ((Math.max(L, Li) + .05) / (Math.min(L, Li) + .05) < 2) bad++; }
+      if (bad / (a.length / 4) > .25) out.push(`${name} sits over a busy or similar-coloured part of the scene; hard to read`);
+    });
+    return out;
+  }
   async function storyboard() {
-    looping = false; if (rec) rec.r.stop();
+    looping = false; sbMode = true; if (rec) rec.r.stop();
     const st = document.createElement('style');
     st.textContent = '#caption,#stage,#counter{transition:none !important}'; document.head.appendChild(st);
     ['overview', 'notes', 'black'].forEach(id => toggle(id, false)); $('hint').style.display = 'none';
-    const W = 640, H = Math.round(W * innerHeight / innerWidth), shots = [];
+    const W = 640, H = Math.round(W * innerHeight / innerWidth), shots = [], flagged = [];
     const plain = h => (h || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
     for (let i = 0; i < flat.length; i++) {
-      const { S, B, si, bi } = beatAt(i);
-      cur = i; camFrom = null; fadeToken++; beatStart = performance.now() - 1e5;
-      const text = S.kind === 'text';
-      $('caption').innerHTML = text ? '' : (B.caption || ''); $('caption').style.opacity = !text && B.caption ? 1 : 0;
-      if (text) setStage(B, 1e5); $('stage').style.opacity = text ? 1 : 0;
-      await new Promise(r => requestAnimationFrame(r));
-      step(performance.now());
+      await settle(i);
+      const { S, B, si, bi } = beatAt(i), issues = check(S), label = `${si + 1}.${bi + 1} ${S.title || ''}`;
       const c = document.createElement('canvas'); c.width = W; c.height = H;
       composite(c, c.getContext('2d'));
-      const said = text ? plain([B.big && B.count ? B.big.replace('{n}', (B.count.fmt ? B.count.fmt(B.count.to) : B.count.to.toLocaleString('en-GB'))) : B.big, B.small].filter(Boolean).join(' / ')) : plain(B.caption);
-      shots.push({ img: c.toDataURL('image/jpeg', .85), label: `${si + 1}.${bi + 1} ${S.title || ''}`, said, note: B.note || '' });
+      let img = '';
+      try { img = c.toDataURL('image/jpeg', .85); } catch (err) { issues.push('frame could not be captured (a logo or video from a local file?): open the deck through a local server'); }
+      const said = S.kind === 'text' ? plain([B.big && B.count ? B.big.replace('{n}', (B.count.fmt ? B.count.fmt(B.count.to) : B.count.to.toLocaleString('en-GB'))) : B.big, B.small].filter(Boolean).join(' / ')) : plain(B.caption);
+      if (issues.length) flagged.push({ beat: label, issues });
+      shots.push({ img, label, said, note: B.note || '', issues });
     }
-    document.body.innerHTML = `<div id="sb"><header><h1>${document.title} · storyboard</h1>
-      <p>${scenes.length} scenes · ${flat.length} beats · <a href="${location.href.split('?')[0]}">back to the deck</a> · print with Ctrl+P</p></header>
-      <main>${shots.map(s => `<figure><img src="${s.img}" alt=""><figcaption><b>${s.label}</b>${s.said ? `<span class="said">${s.said}</span>` : ''}<span class="note">${s.note}</span></figcaption></figure>`).join('')}</main></div>`;
+    window.deckLint = { flagged, errors: errors.slice(), beats: flat.length };
+    const esc = s => String(s).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+    document.body.innerHTML = `<div id="sb"><header><h1>${esc(document.title)} · storyboard</h1>
+      <p>${scenes.length} scenes · ${flat.length} beats · automatic check: <b class="${flagged.length ? 'warn' : 'ok'}">${flagged.length} beat(s) flagged</b>${errors.length ? ` · <b class="warn">${errors.length} console error(s)</b>` : ''}
+      · <a href="${location.href.split('?')[0]}">back to the deck</a> · print with Ctrl+P</p>
+      <label><input type="checkbox" id="sbn" checked> Show speaker notes (untick before printing a handout for the audience)</label></header>
+      <main>${shots.map(s => `<figure>${s.img ? `<img src="${s.img}" alt="">` : '<div class="noimg">No image</div>'}<figcaption><b>${esc(s.label)}</b>${s.said ? `<span class="said">${esc(s.said)}</span>` : ''}${s.issues.map(t => `<span class="iss">⚠ ${esc(t)}</span>`).join('')}<span class="note">${s.note}</span></figcaption></figure>`).join('')}</main></div>`;
+    $('sbn').onchange = ev => document.body.classList.toggle('nonotes', !ev.target.checked);
     const css = document.createElement('style');
     css.textContent = `html,body{overflow:auto !important;height:auto !important}#sb{padding:24px 4vw;color:var(--ink);font-family:var(--font)}
-      #sb h1{font-size:22px;margin:0 0 4px}#sb header p{color:var(--dim);margin:0 0 20px}#sb a{color:var(--accent)}
-      #sb main{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:20px}
-      #sb figure{margin:0;break-inside:avoid}#sb img{width:100%;border-radius:6px;display:block;border:1px solid var(--dim)}
-      #sb figcaption{font-size:14px;line-height:1.4;margin-top:6px}#sb b{display:block;color:var(--dim);font-weight:600}
+      #sb h1{font-size:22px;margin:0 0 4px}#sb header p{color:var(--dim);margin:0 0 8px}#sb header label{color:var(--dim);font-size:14px}#sb a{color:var(--accent)}
+      #sb main{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:20px;margin-top:18px}
+      #sb figure{margin:0;break-inside:avoid}#sb img,#sb .noimg{width:100%;border-radius:6px;display:block;border:1px solid var(--dim)}
+      #sb .noimg{aspect-ratio:16/9;display:grid;place-items:center;color:var(--dim)}
+      #sb figcaption{font-size:14px;line-height:1.4;margin-top:6px}#sb figcaption b{display:block;color:var(--dim);font-weight:600}
       #sb .said{display:block;font-weight:600;margin:2px 0}#sb .note{display:block;color:var(--dim)}
-      @media print{#sb main{grid-template-columns:1fr 1fr}#sb a{display:none}}`;
+      #sb .iss,#sb .warn{color:#e5484d;display:block}#sb header .warn,#sb .ok{display:inline}#sb .ok{color:var(--accent)}
+      body.nonotes #sb .note{display:none}
+      @media print{#sb main{grid-template-columns:1fr 1fr}#sb a,#sb header label,#sb .iss{display:none}}`;
     document.head.appendChild(css);
     window.storyboardDone = true;
   }
@@ -331,23 +392,23 @@ const Deck = (() => {
   function toggle(id, on) { const el = $(id); el.style.display = (on ?? el.style.display !== 'block') ? 'block' : 'none'; }
   function keys(ev) {
     const key = ev.key.toLowerCase();
-    if (rec && key !== 'escape') return;
+    if (sbMode || (rec && key !== 'escape')) return;
     if (['arrowright', ' ', 'pagedown', 'enter', 'arrowdown'].includes(key)) { ev.preventDefault(); go(cur + 1); }
     else if (['arrowleft', 'pageup', 'backspace', 'arrowup'].includes(key)) { ev.preventDefault(); go(cur - 1, { instant:true }); }
-    else if (key === 'home') go(0, { instant:true });
+    else if (key === 'home') go(0, { instant:true, fresh:true });
     else if (key === 'end') go(flat.length - 1, { instant:true });
     else if (key === 'n') toggle('notes');
     else if (key === 'b' || key === '.') toggle('black');
     else if (key === 'o') toggle('overview');
-    else if (key === 'r') startRecording();
-    else if (key === 's') storyboard();
+    else if (key === 'r' && ev.shiftKey) startRecording();   // Shift so a stray key can't start it mid-talk
+    else if (key === 's' && ev.shiftKey) storyboard();
     else if (key === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     else if (key === 'escape') { if (rec) rec.r.stop(); toggle('overview', false); }
   }
 
   function start(defs, opts = {}) {
     const f = opts.brand?.font;   // brand font file: load it before anything draws text
-    const ready = f?.src ? new FontFace(f.family, `url(${f.src})`).load().then(face => document.fonts.add(face))
+    const ready = f?.src ? new FontFace(f.family, `url(${asset(f.src)})`).load().then(face => document.fonts.add(face))
       .catch(err => console.warn('Brand font did not load, using the default font.', err)) : Promise.resolve();
     ready.then(() => run(defs, opts));
   }
@@ -357,9 +418,9 @@ const Deck = (() => {
     addEventListener('keydown', keys);
     renderer.domElement.addEventListener('click', () => go(cur + 1));
     setTimeout(() => { const h = $('hint'); if (h) h.style.opacity = 0; }, 6000);
-    cur = 0; go(0, { instant:true });
+    cur = 0; go(0, { instant:true, fresh:true });
     requestAnimationFrame(frame);
     if (new URLSearchParams(location.search).has('storyboard')) setTimeout(storyboard, 300);
   }
-  return { start, go, contrast, get index() { return cur; }, get beats() { return flat.length; } };
+  return { start, go, contrast, storyboard, get index() { return cur; }, get beats() { return flat.length; } };
 })();

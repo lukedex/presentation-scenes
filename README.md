@@ -16,7 +16,12 @@ AI chat.
 /plugin install presentation-scenes@presentation-scenes
 ```
 Then use it by asking for a presentation scene, or with `/presentation-scenes:presentation-scenes`.
-To update later, run `claude plugin update presentation-scenes@presentation-scenes`.
+To update later, run `claude plugin update presentation-scenes@presentation-scenes` (or use the Installed tab in
+`/plugin`).
+
+**Claude Code without plugins** (if your organisation turns marketplaces off): download the ZIP (Code → Download
+ZIP), then copy `skills/presentation-scenes` into `%USERPROFILE%\.claude\skills\` and `agents/deck-reviewer.md`
+into `%USERPROFILE%\.claude\agents\` (on Mac/Linux, `~/.claude/...`). Repeat to update.
 
 **Claude app / claude.ai**
 1. On this page, click **Code → Download ZIP**.
@@ -30,9 +35,11 @@ To update later, run `claude plugin update presentation-scenes@presentation-scen
 Ask for "a presentation deck about …". Claude asks who it's for, what the ask is and how long you have. It
 proposes the scene list, builds the deck and checks every scene.
 
-Presenting: click or → for next, ← back, O overview, N notes, F full screen, B black screen. Press R to record a
-backup MP4 of the whole deck playing itself, or S for a storyboard: every beat as a still with its caption and
-notes, ready to print.
+Presenting: click or → for next, ← back, O overview, N notes, F full screen, B black screen. Press Shift+R to
+record a backup MP4 of the whole deck playing itself, or Shift+S for a storyboard: every beat as a still with its
+caption and notes, plus automatic checks, ready to print. Add `?calm` to the address for gentler camera moves.
+
+No Python on the laptop? `build.ps1` does the same job in PowerShell.
 
 The plugin also includes a **deck-reviewer** agent. Claude runs it after building to check the story, the numbers,
 the wording, privacy and the visuals with fresh eyes, then fixes what it finds.

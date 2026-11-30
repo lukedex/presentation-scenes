@@ -292,7 +292,11 @@ const Moves = (() => {
       mat.needsUpdate = true;
     };
     el.addEventListener('error', fail);
-    const setSrc = s => { failed = false; src = s; mat.map = tex; mat.needsUpdate = true; el.src = s; };
+    const setSrc = s => {
+      failed = false; src = asset(s); mat.map = tex; mat.needsUpdate = true; el.src = src;
+      if (location.protocol === 'file:' && !/^(data|blob):/.test(src))
+        console.warn(`Video "${src}": opened by double-click, the browser may show it black. Pack it with '@inline:' (under ~15 MB) or present from a local server.`);
+    };
     setSrc(src);
     return { el, holder, setSrc, update(s) {
       if (failed || !el.duration) return;
@@ -368,7 +372,8 @@ const Moves = (() => {
     return { holder, end: tQ + .3 + think + tA + 1.6, update(s, sAnswer) {
       const qn = Math.floor(clamp(s * type, 0, question.length));
       const t2 = sAnswer === undefined ? s - tQ - .3 : sAnswer, dots = t2 > 0 && t2 < think ? Math.floor(t2 * 3) % 4 : -1;
-      const t3 = t2 - think, an = t3 > 0 ? Math.floor(clamp(t3 * write, 0, answer.length)) : 0;
+      const t3 = t2 - think, an0 = t3 > 0 ? Math.floor(clamp(t3 * write, 0, answer.length)) : 0;
+      const an = an0 >= answer.length ? an0 : an0 - an0 % 4;   // redraw every 4 characters, not every frame
       const wk = clamp((t3 - tA) / .5), ck = ease((t3 - tA - .4) / 1.2);
       const key = [qn, dots, an, Math.round(wk * 10), Math.round(ck * 40)].join('|');
       if (key !== last) { last = key; draw(qn, dots, an, ck, wk); }
@@ -377,7 +382,7 @@ const Moves = (() => {
 
   // Thousands of grey dots; a scan line passes and the few that matter turn red and send up a beam.
   function haystack(group, { count = 5000, needles = 12, w = 44, d = 28, at = [0, -4.5, -8], size = .16, scan = 4,
-                             colour = hex(Theme.dim), needleColour = 0xff4d4d } = {}) {
+                             colour = hex(Theme.dim), needleColour = hex(Theme.alert) } = {}) {
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshBasicMaterial({ color: 0xffffff }), count);
     group.add(mesh);
     const P = Array.from({ length: count }, () => ({ x: at[0] + (rnd() - .5) * w, z: at[2] + (rnd() - .5) * d }));
@@ -428,7 +433,7 @@ const Moves = (() => {
       g.fillStyle = '#c9ced8'; for (let k = 0; k < 6; k++) g.fillRect(60, H - 380 + k * 52, 720 - (k % 3) * 120, 14);
     }) }));
     sum.position.set(...target); group.add(sum);
-    return { update(sGrow, sSum = -1) {
+    return { update(sGrow, sSum = -1, now = performance.now()) {
       let left = 0;
       for (let j = 0; j < pages; j++) {
         const dt = sGrow - j / pages * grow, here = dt > 0, f = clamp(dt / .25), ry = Math.sin(j * 4.1) * .08;
@@ -439,7 +444,7 @@ const Moves = (() => {
       }
       mesh.instanceMatrix.needsUpdate = true;
       const k = ease((sSum - fly + .1) / .9);
-      sum.visible = k > 0; sum.scale.setScalar(Math.max(k, .001)); sum.position.y = target[1] + Math.sin(performance.now() / 900) * .05;
+      sum.visible = k > 0; sum.scale.setScalar(Math.max(k, .001)); sum.position.y = target[1] + Math.sin(now / 900) * .05;
       return left;
     } };
   }
@@ -713,7 +718,7 @@ const Moves = (() => {
     const body = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .8, 1), new THREE.MeshStandardMaterial({ color: hex(Theme.card), roughness: .7 }), count);
     const roof = new THREE.InstancedMesh(new THREE.ConeGeometry(.8, .6, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6 }), count);
     [ground, body, roof].forEach(m => group.add(m));
-    const ok = new THREE.Color(Theme.dim), bad = new THREE.Color(0xff4d4d);
+    const ok = new THREE.Color(Theme.dim), bad = new THREE.Color(Theme.alert);
     H.forEach((h, i) => {
       setInstance(ground, i, h.x, at[1] + h.g / 2, h.z, [1, Math.max(h.g, .01), 1]);
       setInstance(body, i, h.x, at[1] + h.g + .4, h.z);
@@ -726,8 +731,11 @@ const Moves = (() => {
       const lv = levelAt(Math.max(s, 0));
       sea.position.set(at[0], at[1] + lv + Math.sin(now / 700) * .03, at[2]);
       let under = 0;
-      H.forEach((h, i) => { const wet = lv > h.g + .4; if (wet) under++; roof.setColorAt(i, wet ? bad : ok); });
-      roof.instanceColor.needsUpdate = true;
+      H.forEach((h, i) => {   // flooded: colour AND a bigger roof, so it doesn't rely on colour alone
+        const wet = lv > h.g + .4; if (wet) under++; roof.setColorAt(i, wet ? bad : ok);
+        setInstance(roof, i, h.x, at[1] + h.g + 1.1, h.z, wet ? 1.45 : 1, 0, Math.PI / 4);
+      });
+      roof.instanceColor.needsUpdate = true; roof.instanceMatrix.needsUpdate = true;
       return under;
     } };
   }
@@ -741,10 +749,11 @@ const Moves = (() => {
     const dot = new THREE.Mesh(new THREE.SphereGeometry(.25, 16, 12), new THREE.MeshBasicMaterial({ color: hero, fog: false })); dot.position.set(...at); group.add(dot);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.6, .03, 8, 48), glowMaterial(hero, { fog: false })); ring.rotation.x = Math.PI / 2; ring.position.set(...at); group.add(ring);
     const dist = s => start * Math.pow(radius * 1.5 / start, ease(s / dur));
+    const countAt = s => { const r = Math.min(radius, dist(Math.max(s, 0)) * .7); return Math.max(1, Math.round(count * (r / radius) ** 2)); };
     return {
       camAt(s) { const d = dist(Math.max(s, 0)); return { p: [at[0] + d * .15, at[1] + d * .75, at[2] + d * .65], l: [...at] }; },
-      countAt(s) { const r = Math.min(radius, dist(Math.max(s, 0)) * .7); return Math.max(1, Math.round(count * (r / radius) ** 2)); },
-      update(s, now = performance.now()) { const d = dist(Math.max(s, 0)); ring.scale.setScalar(Math.max(1, d / start * .25) * (1 + .15 * Math.sin(now / 300))); dot.scale.setScalar(Math.max(1, d / start * .12)); return this.countAt(s); },
+      countAt,
+      update(s, now = performance.now()) { const d = dist(Math.max(s, 0)); ring.scale.setScalar(Math.max(1, d / start * .25) * (1 + .15 * Math.sin(now / 300))); dot.scale.setScalar(Math.max(1, d / start * .12)); return countAt(s); },
     };
   }
 

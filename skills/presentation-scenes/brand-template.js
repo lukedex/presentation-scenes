@@ -1,7 +1,7 @@
 /* Brand kit. Copy to presentations/brand/brand.js, fill in, then in the deck source:
      <script src="../brand/brand.js"></script>          (after deck.js and moves.js)
      Deck.start([...], { title: '...', brand: BRAND });
-   '@inline:PATH' files are packed into the built deck by build.py. PATH is relative to the DECK SOURCE file
+   Strings starting @inline: are files packed into the built deck by build.py. PATH is relative to the DECK SOURCE file
    (presentations/src/), so files in presentations/brand/ are '../brand/NAME'.
    Leave out anything you don't have; the default theme fills the gaps. */
 const BRAND = {
@@ -26,5 +26,5 @@ const BRAND = {
   // Font: only a font file you are allowed to use (e.g. a Google Font, or one your organisation licenses for this).
   // font: { family: 'Brand Sans', src: '@inline:../brand/BrandSans.woff2' },
 
-  footer: 'Illustrative numbers only.',
+  footer: 'Internal',   // "Illustrative numbers only." is added automatically unless Deck.start gets realNumbers: true
 };

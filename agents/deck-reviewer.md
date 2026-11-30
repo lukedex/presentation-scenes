@@ -9,7 +9,8 @@ catch what the builder missed, the way a sharp, sceptical colleague would before
 1. Read the review checklist first: the `review.md` path you were given (in the presentation-scenes skill folder).
    If you weren't given it, look for `skills/presentation-scenes/review.md` or `.claude/skills/presentation-scenes/review.md`.
 2. Read the deck source file in full: scene list, beats, captions, notes, counters, and any brand kit.
-3. Look at it the way the audience will. If you have browser tools, open the storyboard URL (the built deck
+3. If you were given the automatic check result (`deckLint`), confirm or dismiss each flag; don't stop there.
+   Look at it the way the audience will. If you have browser tools, open the storyboard URL (the built deck
    with `?storyboard`, served over http) and look at every frame. If you can't, review from the source and say
    so at the top of the report.
 4. Recalculate every number yourself. Don't trust the notes.

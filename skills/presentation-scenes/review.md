@@ -7,8 +7,10 @@ Don't edit files. Don't rewrite the deck. Report.
 ## What you need
 - The deck source (`presentations/src/<name>.html`), the built file, and the brand kit if there is one.
 - The purpose, audience, the ask, and the planned length, from the person who asked for the review.
-- The storyboard: open the built deck with `?storyboard` (served over http), or press S. If you can't see
+- The storyboard: open the built deck with `?storyboard` (served over http), or press Shift+S. If you can't see
   pages, review from the source: captions, notes, text beats and the scene code.
+- The automatic check result (`window.deckLint`). Treat it as a starting point, not the whole visual review:
+  it catches cut-off tops, hard-to-read captions and empty frames, not weak metaphors or confusing scenes.
 
 ## 1. Story (most important)
 - Is there one clear point the audience should leave with, and a specific ask (who, what, by when, how big)?

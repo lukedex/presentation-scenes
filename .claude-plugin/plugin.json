@@ -1,5 +1,6 @@
 {
   "name": "presentation-scenes",
+  "version": "1.1.0",
   "description": "Build click-through 3D presentation scenes: one visual metaphor per point, animated beats, speaker notes.",
   "author": { "name": "lukedex" },
   "license": "MIT",

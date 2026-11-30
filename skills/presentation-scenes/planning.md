@@ -84,5 +84,4 @@ If nothing fits, invent an object with a size you can see, and build it from box
 - The backup video uses `hold` per beat. Give longer holds to beats with counters.
 
 ## After the first build
-Take one screenshot per beat and show them as a set before polishing. That's the storyboard. Fix the story
-first, the framing second.
+Show the user the storyboard (SKILL.md step 4) before polishing. Fix the story first, the framing second.

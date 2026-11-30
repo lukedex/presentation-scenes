@@ -30,6 +30,8 @@ def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     src, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+    if src.resolve() == out.resolve():
+        sys.exit('The output must be a different file from the source (the source would be overwritten).')
     html = src.read_text(encoding='utf-8')
 
     def inline_script(m):
@@ -42,13 +44,16 @@ def main():
         body = p.read_text(encoding='utf-8').replace('</script', '<\\/script')
         return f'<script>/* {name} */\n{body}\n</script>'
 
-    html = re.sub(r'<script src="([^"]+)"></script>', inline_script, html)
+    html = re.sub(r'<script\b[^>]*?\bsrc\s*=\s*["\']([^"\']+)["\'][^>]*>\s*</script>', inline_script, html, flags=re.I)
+    for ext in re.findall(r'(?:src|href)\s*=\s*["\'](https?://[^"\']+)', html, flags=re.I):
+        print(f'Warning: the deck still loads {ext} from the internet; it will not work offline.')
 
     def inline_file(m):
         q, rel = m.group(1), m.group(2)
         p = (src.parent / rel).resolve()
         if not p.is_file():
-            sys.exit(f'@inline file not found: {rel} (looked at {p})')
+            print(f'Warning: @inline file not found, left as a path: {rel} (looked at {p})')
+            return m.group(0)
         kind = TYPES.get(p.suffix.lower()) or mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
         size = p.stat().st_size
         if size > 15 * 1024 * 1024:

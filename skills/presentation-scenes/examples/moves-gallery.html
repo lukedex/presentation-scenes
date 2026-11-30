@@ -10,7 +10,9 @@
 <script src="deck.js"></script>
 <script src="moves.js"></script>
 <script>
-/* One scene per move, as a working reference. Numbers are made up. */
+/* One scene per move, as a working reference. Numbers are made up.
+   To view it, build it like any deck: python ../build.py moves-gallery.html <somewhere>/gallery.html
+   (the script tags above are filled in by the build). Add ?theme=light to see the light theme. */
 const FLOOR = -4.5;
 const floorGrid = group => Moves.floor(group, { y: FLOOR });
 
