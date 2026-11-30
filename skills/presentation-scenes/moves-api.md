@@ -60,5 +60,6 @@ Read this instead of `moves.js`. Grep `function <name>` in moves.js only for a d
   very large `t`.
 - Beat options: `caption, note, cam, hold, plate` (`plate: true` puts a backing behind the caption over bright scenes,
   for example a chat screen viewed close up).
-- Scene update: `({ t, now, e, beat, current, setCounter })`. `e[b]` is -1 before beat b, live seconds during it,
+- Scene update: `({ t, now, e, beat, current, setCounter, camera })`. `camera` is there for shader-drawn
+  ("ray-marched") hero scenes that need the camera's position and lens each frame. `e[b]` is -1 before beat b, live seconds during it,
   and 1000 after it.

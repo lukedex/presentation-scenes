@@ -363,7 +363,7 @@ const Deck = (() => {
       const near = Math.abs(sj - si) <= 1; X.group.visible = near;
       if (!near) return;
       const e = X.beats.map((_, b) => sj < si || (sj === si && b < bi) ? 1e3 : (sj === si && b === bi) ? t : -1);
-      X.update({ t, now, e, beat: sj === si ? bi : sj < si ? X.beats.length : -1, current: sj === si, setCounter: sj === si ? setCounter : noop });
+      X.update({ t, now, e, beat: sj === si ? bi : sj < si ? X.beats.length : -1, current: sj === si, setCounter: sj === si ? setCounter : noop, camera });
     });
     if (S.kind === 'text' && B.count) setStage(B, t);
     if (post) post.render(); else renderer.render(world, camera);
