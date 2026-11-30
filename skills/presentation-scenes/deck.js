@@ -356,7 +356,7 @@ const Deck = (() => {
     addEventListener('resize', resize); resize();
     addEventListener('keydown', keys);
     renderer.domElement.addEventListener('click', () => go(cur + 1));
-    setTimeout(() => $('hint').style.opacity = 0, 6000);
+    setTimeout(() => { const h = $('hint'); if (h) h.style.opacity = 0; }, 6000);
     cur = 0; go(0, { instant:true });
     requestAnimationFrame(frame);
     if (new URLSearchParams(location.search).has('storyboard')) setTimeout(storyboard, 300);
