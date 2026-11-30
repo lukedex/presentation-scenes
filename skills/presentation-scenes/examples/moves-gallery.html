@@ -170,11 +170,106 @@ const raceScene = {
   },
 };
 
+const funnelScene = {
+  title: 'funnel',
+  beats: [{ caption: '600 cases in. 24 need a person.', cam: { p:[0,5,22], l:[0,1,-4] }, hold: 10, note: 'Everything else is handled; only the tricky ones drop through.' }],
+  build(group) {
+    floorGrid(group);
+    const f = Moves.funnel(group, {});
+    return ({ e, setCounter }) => setCounter('Need a person', f.update(e[0] - .5));
+  },
+};
+
+const mazeScene = {
+  title: 'maze',
+  beats: [
+    { caption: 'Today: the long way round.', cam: { p:[0,15,12], l:[0,FLOOR,-4] }, hold: 9, note: 'Each question winds through the same maze.' },
+    { caption: 'Self-serve: straight there.', cam: { p:[0,15,12], l:[0,FLOOR,-4] }, note: 'The walls drop; the answer is one step away.' },
+  ],
+  build(group) {
+    floorGrid(group);
+    const m = Moves.maze(group, {});
+    return ({ e, beat, setCounter }) => { const r = m.update(e[0] - .5, e[1] - .3); if (beat === 0) setCounter('Steps', r.steps); else if (beat === 1) setCounter('Steps', `${r.total} → <em>1</em>`); };
+  },
+};
+
+const scalesScene = {
+  title: 'scales',
+  beats: [
+    { caption: 'What it costs…', cam: { p:[0,3,18], l:[0,1,-4] }, note: 'Three weights: licences, set-up, training.' },
+    { caption: '…against what it gives back.', cam: { p:[0,3,18], l:[0,1,-4] }, note: 'Five weights on the other side. The beam tips.' },
+  ],
+  build(group) {
+    floorGrid(group);
+    const s = Moves.scales(group, {});
+    return ({ e }) => s.update(e[0], e[1]);
+  },
+};
+
+const networkScene = {
+  title: 'network',
+  beats: [{ caption: 'Every connection makes the next one easier.', cam: { p:[0,3,22], l:[0,-1,-6] }, note: 'Each node is a team or a data source joining.' }],
+  build(group) {
+    const n = Moves.network(group, {});
+    return ({ e, setCounter }) => setCounter('Connected', n.update(e[0] - .4));
+  },
+};
+
+const hourglassScene = {
+  title: 'hourglass',
+  beats: [
+    { caption: 'Every report: two hours of someone\'s day.', cam: { p:[3,1,13], l:[0,-1.2,-4] }, note: 'The sand runs out.' },
+    { caption: 'Hand it back.', cam: { p:[3,1,13], l:[0,-1.2,-4] }, note: 'The sand flows back up.' },
+  ],
+  build(group) {
+    floorGrid(group);
+    const h = Moves.hourglass(group, {});
+    return ({ e }) => h.update(e[0] - .4, e[1] - .4);
+  },
+};
+
+const tideScene = {
+  title: 'tide',
+  beats: [{ caption: 'As the water rises, so does the exposure.', cam: { p:[0,14,20], l:[0,-4,-6] }, note: 'Forty homes on different ground. Count the red roofs.' }],
+  build(group) {
+    floorGrid(group);
+    const t = Moves.tide(group, {});
+    return ({ e, now, setCounter }) => setCounter('Homes at risk', t.update(e[0] - .5, now));
+  },
+};
+
+let zoom;
+const zoomScene = {
+  title: 'zoomOut',
+  beats: [{ caption: 'One customer. Then all of them.', cam: t => zoom.camAt(t - 1.5), hold: 10, note: 'Start on one dot; pull back to 30,000.' }],
+  build(group) {
+    zoom = Moves.zoomOut(group, {});
+    return ({ e, now, setCounter }) => setCounter('Customers', zoom.update(e[0] - 1.5, now).toLocaleString('en-GB'));
+  },
+};
+
+const roadScene = {
+  title: 'roadmap',
+  beats: [
+    { caption: 'Pilot: one team.', cam: { p:[0,11,14], l:[0,FLOOR,-4] }, note: 'Start small.' },
+    { caption: 'Expand: five teams.', cam: { p:[0,11,14], l:[0,FLOOR,-4] }, note: 'Second stop.' },
+    { caption: 'Embed: every team.', cam: { p:[0,11,14], l:[0,FLOOR,-4] }, note: 'Third stop.' },
+    { caption: 'Scale: the whole business.', cam: { p:[0,11,14], l:[0,FLOOR,-4] }, note: 'Last stop.' },
+  ],
+  build(group) {
+    floorGrid(group);
+    const r = Moves.roadmap(group, {});
+    // each click after the first travels to the next stop over 1.5 s
+    return ({ e }) => r.update(e.slice(1).reduce((k, s) => k + clamp(s / 1.5), 0));
+  },
+};
+
 Deck.start([
   { title: 'Gallery', beats: [{ big: 'Moves gallery', small: 'One scene per move in moves.js', note: 'Click through to see each move.' }] },
   shatterScene, cardsScene, queueScene, lightsScene, dominoScene, towerScene, chatScene, videoScene,
   haystackScene, docsScene, conveyorScene, raceScene,
-  { title: 'End', beats: [{ big: '{n} moves', count: { to: 17, delay: .4, dur: 1.5 }, small: 'Mix them; one metaphor per scene.', note: 'End.' }] },
+  funnelScene, mazeScene, scalesScene, networkScene, hourglassScene, tideScene, zoomScene, roadScene,
+  { title: 'End', beats: [{ big: '{n} moves', count: { to: 25, delay: .4, dur: 1.5 }, small: 'Mix them; one metaphor per scene.', note: 'End.' }] },
 ], { title: 'Moves gallery', theme: new URLSearchParams(location.search).get('theme') || 'dark' });
 </script>
 </body>

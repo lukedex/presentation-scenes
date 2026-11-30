@@ -55,6 +55,14 @@ Pick the object first, then the move. One metaphor per scene, and don't reuse on
 | Reading at scale, summarising | a pile of pages becomes one summary page | docStack |
 | Automation removes a bottleneck | a belt jammed at a manual check, then flowing | conveyor |
 | Before vs after, speed | two lanes, same job, very different times | race |
+| Triage, prioritising, only some need a person | items pour into a funnel, a few drop out | funnel |
+| Going through a team vs self-serve | a token wanders a maze, then walls drop | maze |
+| Trade-off, cost vs benefit, risk vs reward | weights on a balance, the beam tips | scales |
+| Joined-up data, adoption spreading, knowledge | nodes appear and link up | network |
+| Time spent, time handed back | an hourglass runs out, then refills | hourglass |
+| Growing exposure or risk | water rising across houses, roofs turn red | tide |
+| One case → the whole book | one dot, then pull back to tens of thousands | zoomOut |
+| Plan, phases, what's next | a road with milestones lighting up | roadmap |
 | "It's real, and it's this easy" | the tool answering a question on a screen | video (real recording) or chatScreen |
 
 If nothing fits, invent an object with a size you can see, and build it from boxes, planes and instancing.

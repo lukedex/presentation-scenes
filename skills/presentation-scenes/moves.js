@@ -20,6 +20,14 @@
    Moves.docStack     a pile of pages flies up and becomes one summary page (summarising, reading at scale)
    Moves.conveyor     a slow manual station jams a belt; automate it and the queue clears (automation)
    Moves.race         lanes doing the same job at different speeds (before vs after)
+   Moves.funnel       many items pour in, most are filtered out, a few land in a tray (triage, prioritising)
+   Moves.maze         a token wanders a maze; the walls drop and a second goes straight there (self-serve)
+   Moves.scales       weights drop on each side and the beam tips (trade-offs, cost vs benefit)
+   Moves.network      nodes appear and link up (joined-up data, adoption, knowledge)
+   Moves.hourglass    sand runs out, then flows back up (time spent, time handed back)
+   Moves.tide         water rises across houses on different ground; flooded roofs turn red (exposure)
+   Moves.zoomOut      one bright dot, then the camera pulls back to tens of thousands (one → all)
+   Moves.roadmap      a winding road; milestones light up as the traveller reaches them (plans, phases)
    Colours default to the deck theme (Theme.accent, Theme.warm, ...). Pass your own to override. */
 
 const Moves = (() => {
@@ -504,6 +512,276 @@ const Moves = (() => {
     } };
   }
 
+  // Many items pour into a funnel; most are filtered out, the few that matter drop into a tray below.
+  function funnel(group, { count = 600, keep = 24, at = [0, -4.5, -4], height = 7, rTop = 5.5, rBottom = .5, dur = 6, life = 1.8,
+                           colour = hex(Theme.dim), keepColour = hex(Theme.accent) } = {}) {
+    const yNeck = at[1] + 3, yTop = yNeck + height;
+    const glass = new THREE.MeshStandardMaterial({ color: hex(Theme.ink), transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false });
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, height, 48, 1, true), glass);
+    cone.position.set(at[0], yNeck + height / 2, at[2]); group.add(cone);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(rTop, .05, 8, 72), new THREE.MeshBasicMaterial({ color: hex(Theme.dim) }));
+    rim.rotation.x = Math.PI / 2; rim.position.set(at[0], yTop, at[2]); group.add(rim);
+    const spout = new THREE.Mesh(new THREE.CylinderGeometry(rBottom, rBottom, 1.2, 16, 1, true), glass);
+    spout.position.set(at[0], yNeck - .6, at[2]); group.add(spout);
+    const tray = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, .08, 40), glowMaterial(keepColour, { opacity: .35 }));
+    tray.position.set(at[0], at[1] + .04, at[2]); group.add(tray);
+    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), count);
+    group.add(mesh);
+    const K = new Set(); while (K.size < Math.min(keep, count)) K.add(Math.floor(rnd() * count));
+    const base = new THREE.Color(colour), hi = new THREE.Color(keepColour);
+    let slot = 0;
+    const P = Array.from({ length: count }, (_, i) => ({ th: rnd() * 6.28, t: i / count * dur, kept: K.has(i), slot: K.has(i) ? slot++ : -1 }));
+    P.forEach((_, i) => mesh.setColorAt(i, base));
+    return { update(s) {
+      let out = 0;
+      P.forEach((p, i) => {
+        const a = (s - p.t) / life;
+        let x = at[0], y = yTop, z = at[2], sc = 0;
+        if (a > 0 && a < 1) {
+          const r = lerp(rTop * .9, rBottom * .6, a), th = p.th + a * 9;
+          x = at[0] + Math.cos(th) * r; z = at[2] + Math.sin(th) * r; y = yTop + 1 - a * (height + 1);
+          sc = p.kept || a < .8 ? 1 : (1 - a) / .2;
+        } else if (a >= 1 && p.kept) {
+          const b = clamp((a - 1) * life / .5), col = p.slot % 6, row = Math.floor(p.slot / 6);
+          x = lerp(at[0], at[0] + (col - 2.5) * .35, b); z = lerp(at[2], at[2] + (row - 1.5) * .35, b); y = lerp(yNeck - 1.2, at[1] + .2, b);
+          sc = 1.3; out++;
+        }
+        setInstance(mesh, i, x, y, z, sc);
+        if (p.kept) mesh.setColorAt(i, a >= 1 ? hi : base);
+      });
+      mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+      return out;
+    } };
+  }
+
+  // A token wanders through a maze; then the walls drop and a second token goes straight there.
+  function maze(group, { n = 9, cell = 1.6, at = [0, -4.5, -4], walk = 7, direct = 1.2, colour = hex(Theme.dim),
+                         walkColour = hex(Theme.warm), directColour = hex(Theme.accent) } = {}) {
+    const idx = (x, z) => z * n + x, key = (a, b) => Math.min(a, b) + '-' + Math.max(a, b), dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const seen = new Array(n * n).fill(false), open = new Set(), stack = [0]; seen[0] = true;
+    while (stack.length) {
+      const c = stack[stack.length - 1], cx = c % n, cz = Math.floor(c / n);
+      const nb = dirs.map(([dx, dz]) => [cx + dx, cz + dz]).filter(([x, z]) => x >= 0 && z >= 0 && x < n && z < n && !seen[idx(x, z)]);
+      if (!nb.length) { stack.pop(); continue; }
+      const [x, z] = nb[Math.floor(rnd() * nb.length)], d = idx(x, z); seen[d] = true; open.add(key(c, d)); stack.push(d);
+    }
+    const prev = new Array(n * n).fill(-1), vis = new Array(n * n).fill(false), q = [0]; vis[0] = true;
+    while (q.length) {
+      const c = q.shift(); if (c === n * n - 1) break;
+      for (const [dx, dz] of dirs) {
+        const x = c % n + dx, z = Math.floor(c / n) + dz; if (x < 0 || z < 0 || x >= n || z >= n) continue;
+        const d = idx(x, z); if (vis[d] || !open.has(key(c, d))) continue; vis[d] = true; prev[d] = c; q.push(d);
+      }
+    }
+    const path = []; for (let c = n * n - 1; c !== -1; c = prev[c]) path.unshift(c);
+    const ox = at[0] - n * cell / 2, oz = at[2] - n * cell / 2, centre = c => [ox + (c % n + .5) * cell, oz + (Math.floor(c / n) + .5) * cell];
+    const walls = [];
+    for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+      const c = idx(x, z);
+      if ((x === n - 1 && c !== n * n - 1) || (x < n - 1 && !open.has(key(c, c + 1)))) walls.push([ox + (x + 1) * cell, oz + (z + .5) * cell, Math.PI / 2]);
+      if (z === n - 1 || !open.has(key(c, c + n))) walls.push([ox + (x + .5) * cell, oz + (z + 1) * cell, 0]);
+      if (x === 0 && c !== 0) walls.push([ox, oz + (z + .5) * cell, Math.PI / 2]);
+      if (z === 0) walls.push([ox + (x + .5) * cell, oz, 0]);
+    }
+    const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(cell + .15, .9, .15), new THREE.MeshStandardMaterial({ color: colour, roughness: .7 }), walls.length);
+    group.add(wallMesh);
+    const tiles = new THREE.InstancedMesh(new THREE.PlaneGeometry(cell * .8, cell * .8), glowMaterial(walkColour, { opacity: .35 }), path.length);
+    group.add(tiles);
+    const tok = new THREE.Mesh(new THREE.SphereGeometry(.32, 16, 12), glowMaterial(walkColour)); group.add(tok);
+    const tok2 = new THREE.Mesh(new THREE.SphereGeometry(.32, 16, 12), glowMaterial(directColour)); group.add(tok2);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(1, .08, .3), glowMaterial(directColour, { opacity: .8 })); group.add(beam);
+    const A = centre(path[0]), B = centre(path[path.length - 1]), ang = -Math.atan2(B[1] - A[1], B[0] - A[0]), L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    return { path, update(sWalk, sDirect = -1) {
+      const k = clamp(sWalk / walk) * (path.length - 1), i0 = Math.floor(k), f = k - i0;
+      const a = centre(path[i0]), b = centre(path[Math.min(i0 + 1, path.length - 1)]);
+      tok.visible = sWalk > 0; tok.position.set(lerp(a[0], b[0], f), at[1] + .4, lerp(a[1], b[1], f));
+      path.forEach((c, j) => { const [x, z] = centre(c); setInstance(tiles, j, x, at[1] + .02, z, sWalk > 0 && j <= k ? 1 : 0, -Math.PI / 2); });
+      tiles.instanceMatrix.needsUpdate = true;
+      const sink = ease(sDirect / .8);
+      walls.forEach(([x, z, r], j) => setInstance(wallMesh, j, x, at[1] + .45 - sink * .9, z, sink >= 1 ? 0 : [1, 1 - sink * .95, 1], 0, r));
+      wallMesh.instanceMatrix.needsUpdate = true;
+      const kd = ease(clamp((sDirect - .8) / direct));
+      tok2.visible = beam.visible = kd > 0;
+      tok2.position.set(lerp(A[0], B[0], kd), at[1] + .4, lerp(A[1], B[1], kd));
+      beam.scale.x = Math.max(L * kd, .001); beam.rotation.y = ang;
+      beam.position.set(lerp(A[0], B[0], kd / 2), at[1] + .1, lerp(A[1], B[1], kd / 2));
+      return { steps: sWalk > 0 ? Math.round(k) + 1 : 0, total: path.length };
+    } };
+  }
+
+  // A balance: weights drop onto each side and the beam tips towards the heavier one.
+  function scales(group, { at = [0, -4.5, -4], beam = 9, tilt = .12, max = .35,
+                           left = { label: 'Cost', weights: [1, .8, .6] }, right = { label: 'Benefit', weights: [1.2, 1, 1, .8, 1.4] },
+                           leftColour = hex(Theme.dim), rightColour = hex(Theme.accent) } = {}) {
+    const metal = new THREE.MeshStandardMaterial({ color: hex(Theme.ink), roughness: .35, metalness: .3 });
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(.15, .25, 5, 16), metal); post.position.set(at[0], at[1] + 2.5, at[2]); group.add(post);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(2.4, .2, 1.4), metal); foot.position.set(at[0], at[1] + .1, at[2]); group.add(foot);
+    const pivot = new THREE.Group(); pivot.position.set(at[0], at[1] + 5.1, at[2]); group.add(pivot);
+    pivot.add(new THREE.Mesh(new THREE.BoxGeometry(beam, .18, .3), metal));
+    const sides = [[-1, left, leftColour], [1, right, rightColour]].map(([sd, cfg, col]) => {
+      const pan = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.2, .15, 32), metal); group.add(pan);
+      const str = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, 2.2, 6), metal); group.add(str);
+      const mat = new THREE.MeshStandardMaterial({ color: col, roughness: .5 });
+      const W = cfg.weights.map(v => { const m = new THREE.Mesh(new THREE.BoxGeometry(.5 + .35 * v, .25 + .3 * v, .5 + .35 * v), mat); group.add(m); return { m, v, h: .25 + .3 * v }; });
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(3.2, .8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(640, 160, g => {
+        g.fillStyle = '#' + new THREE.Color(col).getHexString(); g.font = '700 96px Segoe UI, Arial'; g.textAlign = 'center'; g.fillText(cfg.label, 320, 116);
+      }) }));
+      tag.position.set(at[0] + sd * beam / 2, at[1] + .6, at[2] + 1.6); group.add(tag);
+      return { sd, pan, str, W };
+    });
+    return { update(sL, sR = -1) {
+      const load = (S, s) => S.W.reduce((acc, w, j) => acc + w.v * clamp((s - .3 - j * .5) / .4), 0);
+      const L = load(sides[0], sL), R = load(sides[1], sR), th = clamp((L - R) * tilt, -max, max);
+      pivot.rotation.z = th;
+      [[sides[0], sL], [sides[1], sR]].forEach(([S, s]) => {
+        const ex = at[0] + S.sd * beam / 2 * Math.cos(th), ey = at[1] + 5.1 + S.sd * beam / 2 * Math.sin(th), py = ey - 2.3;
+        S.pan.position.set(ex, py, at[2]); S.str.position.set(ex, ey - 1.1, at[2]);
+        let y = py + .08;
+        S.W.forEach((w, j) => {
+          const f = clamp((s - .3 - j * .5) / .4);
+          w.m.visible = f > 0; w.m.position.set(ex + Math.sin(j * 2.3) * .15, y + w.h / 2 + (1 - f * f) * 4, at[2] + Math.cos(j * 1.7) * .12);
+          if (f >= 1) y += w.h;
+        });
+      });
+      return { left: L, right: R };
+    } };
+  }
+
+  // Nodes appear and link to their nearest neighbours: a network growing (joined-up data, adoption, knowledge).
+  function network(group, { nodes = 70, w = 26, d = 14, h = 8, at = [0, -1, -6], dur = 5, links = 2, colour = hex(Theme.accent) } = {}) {
+    const N = Array.from({ length: nodes }, (_, i) => ({ p: [at[0] + (rnd() - .5) * w, at[1] + (rnd() - .5) * h, at[2] + (rnd() - .5) * d], t: Math.pow(i / nodes, .85) * dur }));
+    const E = [];
+    N.forEach((n, i) => {
+      if (!i) return;
+      N.slice(0, i).map((m, j) => [j, (m.p[0] - n.p[0]) ** 2 + (m.p[1] - n.p[1]) ** 2 + (m.p[2] - n.p[2]) ** 2])
+        .sort((a, b) => a[1] - b[1]).slice(0, Math.min(links, i)).forEach(([j]) => E.push([j, i]));
+    });
+    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(.22, 12, 10), new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: .45 }), nodes);
+    group.add(mesh);
+    const pos = new Float32Array(E.length * 6), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity: .55 }));
+    lines.frustumCulled = false; group.add(lines);
+    return { update(s) {
+      let shown = 0;
+      N.forEach((n, i) => { const a = s - n.t; if (a > 0) shown++; setInstance(mesh, i, ...n.p, a > 0 ? (a < .3 ? 1 + .8 * Math.sin(a / .3 * Math.PI) : 1) : 0); });
+      mesh.instanceMatrix.needsUpdate = true;
+      E.forEach(([j, i], k) => {
+        const A = N[j].p, B = N[i].p, f = clamp((s - N[i].t) / .4);
+        pos.set([...A, A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f], k * 6);
+      });
+      geo.attributes.position.needsUpdate = true;
+      return shown;
+    } };
+  }
+
+  // An hourglass runs out (time spent); the second time value sends the sand back up (time handed back).
+  function hourglass(group, { at = [0, -4.5, -4], height = 6, radius = 1.8, dur = 6, back = 1.5, sand = hex(Theme.warm) } = {}) {
+    const hb = height / 2 - .2, neck = at[1] + .3 + height / 2;
+    const glass = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: Theme.dark ? .14 : .3, side: THREE.DoubleSide, depthWrite: false, roughness: .1 });
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(radius, .12, hb, 40, 1, true), glass); top.position.set(at[0], neck + hb / 2, at[2]); group.add(top);
+    const bot = new THREE.Mesh(new THREE.CylinderGeometry(.12, radius, hb, 40, 1, true), glass); bot.position.set(at[0], neck - hb / 2, at[2]); group.add(bot);
+    const capMat = new THREE.MeshStandardMaterial({ color: hex(Theme.dim), roughness: .6 });
+    [neck + hb + .12, neck - hb - .12].forEach(y => { const c = new THREE.Mesh(new THREE.CylinderGeometry(radius + .35, radius + .35, .25, 40), capMat); c.position.set(at[0], y, at[2]); group.add(c); });
+    [0, 2.09, 4.19].forEach(a => { const p = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, hb * 2 + .25, 8), capMat); p.position.set(at[0] + Math.cos(a) * (radius + .2), neck, at[2] + Math.sin(a) * (radius + .2)); group.add(p); });
+    const sandMat = new THREE.MeshStandardMaterial({ color: sand, roughness: .9 });
+    const tg = new THREE.CylinderGeometry(radius * .85, .001, hb * .85, 40); tg.translate(0, hb * .85 / 2, 0);
+    const topSand = new THREE.Mesh(tg, sandMat); topSand.position.set(at[0], neck, at[2]); group.add(topSand);
+    const bg = new THREE.CylinderGeometry(.001, radius * .85, hb * .55, 40); bg.translate(0, hb * .55 / 2, 0);
+    const botSand = new THREE.Mesh(bg, sandMat); botSand.position.set(at[0], neck - hb, at[2]); group.add(botSand);
+    const stream = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, hb, 8), sandMat); stream.position.set(at[0], neck - hb / 2, at[2]); group.add(stream);
+    return { update(sRun, sBack = -1) {
+      const f = clamp(sRun / dur) * (1 - ease(sBack / back));
+      topSand.scale.setScalar(Math.max(Math.cbrt(1 - f), .001)); botSand.scale.setScalar(Math.max(Math.cbrt(f), .001));
+      stream.visible = f > .002 && ((sRun > 0 && sRun < dur && !(sBack > 0)) || (sBack > 0 && sBack < back));
+      return f;
+    } };
+  }
+
+  // Water rises across a field of houses on different ground heights; houses under water turn red.
+  function tide(group, { count = 40, w = 28, d = 18, at = [0, -4.5, -6], from = .2, to = 1.6, dur = 5, water = 0x3b82c4 } = {}) {
+    const H = Array.from({ length: count }, () => ({ x: at[0] + (rnd() - .5) * w, z: at[2] + (rnd() - .5) * d, g: rnd() * 3.4 }));
+    const ground = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 1, 1.4), new THREE.MeshStandardMaterial({ color: hex(Theme.grid1), roughness: .9 }), count);
+    const body = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .8, 1), new THREE.MeshStandardMaterial({ color: hex(Theme.card), roughness: .7 }), count);
+    const roof = new THREE.InstancedMesh(new THREE.ConeGeometry(.8, .6, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6 }), count);
+    [ground, body, roof].forEach(m => group.add(m));
+    const ok = new THREE.Color(Theme.dim), bad = new THREE.Color(0xff4d4d);
+    H.forEach((h, i) => {
+      setInstance(ground, i, h.x, at[1] + h.g / 2, h.z, [1, Math.max(h.g, .01), 1]);
+      setInstance(body, i, h.x, at[1] + h.g + .4, h.z);
+      setInstance(roof, i, h.x, at[1] + h.g + 1.1, h.z, 1, 0, Math.PI / 4); roof.setColorAt(i, ok);
+    });
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(w + 8, d + 8), new THREE.MeshStandardMaterial({ color: water, transparent: true, opacity: .55, roughness: .2, depthWrite: false }));
+    sea.rotation.x = -Math.PI / 2; group.add(sea);
+    const levelAt = s => lerp(from, to, ease(s / dur));
+    return { levelAt, update(s, now = performance.now()) {
+      const lv = levelAt(Math.max(s, 0));
+      sea.position.set(at[0], at[1] + lv + Math.sin(now / 700) * .03, at[2]);
+      let under = 0;
+      H.forEach((h, i) => { const wet = lv > h.g + .4; if (wet) under++; roof.setColorAt(i, wet ? bad : ok); });
+      roof.instanceColor.needsUpdate = true;
+      return under;
+    } };
+  }
+
+  // One bright dot, then the camera pulls back to show it is one of tens of thousands. Use cam: t => z.camAt(t - delay).
+  function zoomOut(group, { count = 30000, radius = 150, at = [0, 0, 0], dur = 6, start = 3, colour = hex(Theme.dust), hero = hex(Theme.warm) } = {}) {
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) { const r = radius * Math.sqrt(rnd()), a = rnd() * 6.283; pos[i * 3] = at[0] + Math.cos(a) * r; pos[i * 3 + 1] = at[1] + (rnd() - .5) * 1.5; pos[i * 3 + 2] = at[2] + Math.sin(a) * r; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    group.add(new THREE.Points(g, new THREE.PointsMaterial({ color: colour, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: .9 })));
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(.25, 16, 12), new THREE.MeshBasicMaterial({ color: hero, fog: false })); dot.position.set(...at); group.add(dot);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.6, .03, 8, 48), glowMaterial(hero, { fog: false })); ring.rotation.x = Math.PI / 2; ring.position.set(...at); group.add(ring);
+    const dist = s => start * Math.pow(radius * 1.5 / start, ease(s / dur));
+    return {
+      camAt(s) { const d = dist(Math.max(s, 0)); return { p: [at[0] + d * .15, at[1] + d * .75, at[2] + d * .65], l: [...at] }; },
+      countAt(s) { const r = Math.min(radius, dist(Math.max(s, 0)) * .7); return Math.max(1, Math.round(count * (r / radius) ** 2)); },
+      update(s, now = performance.now()) { const d = dist(Math.max(s, 0)); ring.scale.setScalar(Math.max(1, d / start * .25) * (1 + .15 * Math.sin(now / 300))); dot.scale.setScalar(Math.max(1, d / start * .12)); return this.countAt(s); },
+    };
+  }
+
+  // A winding road with milestones. update(k): k = milestones reached (fractional while travelling).
+  function roadmap(group, { stops = [{ label: 'Pilot', when: 'Q1' }, { label: 'Expand', when: 'Q2' }, { label: 'Embed', when: 'Q3' }, { label: 'Scale', when: 'Q4' }],
+                            length = 24, at = [0, -4.5, -4], wiggle = 2.5, colour = hex(Theme.accent) } = {}) {
+    const S = 160, pts = [];
+    for (let i = 0; i <= S; i++) { const u = i / S; pts.push([at[0] - length / 2 + length * u, at[2] + Math.sin(u * Math.PI * 2) * wiggle]); }
+    const ribbon = (wd, y) => {
+      const v = [];
+      for (let i = 0; i < S; i++) {
+        const [x1, z1] = pts[i], [x2, z2] = pts[i + 1], tl = Math.hypot(x2 - x1, z2 - z1), nx = -(z2 - z1) / tl * wd / 2, nz = (x2 - x1) / tl * wd / 2;
+        v.push(x1 + nx, y, z1 + nz, x1 - nx, y, z1 - nz, x2 + nx, y, z2 + nz, x1 - nx, y, z1 - nz, x2 - nx, y, z2 - nz, x2 + nx, y, z2 + nz);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g;
+    };
+    group.add(new THREE.Mesh(ribbon(1.8, at[1] + .02), new THREE.MeshStandardMaterial({ color: hex(Theme.grid1), side: THREE.DoubleSide })));
+    const lit = new THREE.Mesh(ribbon(.5, at[1] + .05), glowMaterial(colour, { side: THREE.DoubleSide })); group.add(lit);
+    const pointAt = u => { const f = clamp(u) * S, i = Math.min(Math.floor(f), S - 1), t = f - i; return [lerp(pts[i][0], pts[i + 1][0], t), lerp(pts[i][1], pts[i + 1][1], t)]; };
+    const n = stops.length, uOf = i => n > 1 ? .06 + .88 * i / (n - 1) : .5;
+    const flags = stops.map((st, i) => {
+      const [x, z] = pointAt(uOf(i));
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, 2.4, 8), new THREE.MeshStandardMaterial({ color: hex(Theme.dim) }));
+      post.position.set(x, at[1] + 1.2, z); group.add(post);
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(700, 300, g => {
+        g.fillStyle = Theme.dark ? '#ffffff' : Theme.ink; g.font = '700 110px Segoe UI, Arial'; g.fillText(st.label, 10, 120);
+        g.fillStyle = '#' + new THREE.Color(colour).getHexString(); g.font = '600 72px Segoe UI, Arial'; g.fillText(st.when || '', 10, 230);
+      }) });
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.97), mat); tag.position.set(x + 2.2, at[1] + 3.2, z); group.add(tag);
+      return { post, tag, mat };
+    });
+    const trav = new THREE.Mesh(new THREE.SphereGeometry(.38, 18, 14), glowMaterial(colour)); group.add(trav);
+    return { pointAt, update(k) {
+      const kk = clamp(k, 0, n - 1), i0 = Math.min(Math.floor(kk), n - 2), f = kk - Math.max(i0, 0);
+      const u = n > 1 ? lerp(uOf(Math.max(i0, 0)), uOf(Math.max(i0, 0) + 1), ease(f)) : uOf(0), [x, z] = pointAt(u);
+      trav.position.set(x, at[1] + .45, z);
+      lit.geometry.setDrawRange(0, Math.floor(u * S) * 6);
+      flags.forEach((F, i) => {
+        const on = kk >= i - 1e-6, pop = clamp((kk - i) / .25 + 1);
+        F.mat.opacity = on ? 1 : .3; F.tag.scale.setScalar(on ? 1 + .15 * Math.sin(Math.min(pop, 1) * Math.PI) : .85);
+        F.post.material.color.set(on ? Theme.accent : Theme.dim);
+      });
+      return Math.floor(kk + 1e-6);
+    } };
+  }
+
   return { panel, dashboard, shatter, throwCards, pile, sparks, sweepLayer, lights, dominoes, barsToTower, floor, video, chatScreen,
-           haystack, docStack, conveyor, race };
+           haystack, docStack, conveyor, race, funnel, maze, scales, network, hourglass, tide, zoomOut, roadmap };
 })();
