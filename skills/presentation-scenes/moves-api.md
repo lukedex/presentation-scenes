@@ -31,7 +31,7 @@ Read this instead of `moves.js`. Grep `function <name>` in moves.js only for a d
 | `dominoes` | `count:12, ratio:1.5, first:.4, at` | `(s)` → index reached; `camAt(s)`, `list[{h,x}]` | `cam: t => d.camAt(t - 1.2)`; whole chain `p[8,10,62] l[34,6,0]` |
 | `barsToTower` | `values[0-1], max:4, hero:last, heroTo:40, grow:1.2, rise:3.5` | `(sGrow, sHero)` → hero height | `p[3,1,16] l[0,-1.5,0]`, then `p[18,12,60] l[0,15,0]` |
 | `video` | `src, w:12.8, h:7.2, at:[0,0,-6], ry, sound:false, start:0` | `(s)` plays in step; `setSrc()` | `p[6,1,14] l[0,0,-6]` |
-| `chatScreen` | `question, answer, title, working (query text), chart:{values, labels, highlight}, at` | `(s)` plays it all, or `(sAsk, sAnswer)` holds the answer for a click; `.end` | `p[0,.5,15] l[0,0,-6]`; push in `p[-1.5,-.3,8.2] l[0,-.5,-6]` |
+| `chatScreen` | `question, answer, title, working (panel text), workingLabel:'QUERY IT RAN', chart:{values, labels, highlight}, at` | `(s)` plays it all, or `(sAsk, sAnswer)` holds the answer for a click; `.end` | `p[0,.5,15] l[0,0,-6]`; push in `p[-1.5,-.3,8.2] l[0,-.5,-6]` |
 | `haystack` | `count:5000, needles:12, w:44, d:28, scan:4` | `(sAppear, sScan)` → number found | `p[0,22,24] l[0,-4.5,-8]` |
 | `docStack` | `pages:200, title, lines[], grow:3, fly:2.5` | `(sGrow, sSum, now)` → pages left | `p[5,3,13] l[0,-2,-4]`; summary `p[2.5,3.5,12] l[0,2.6,-4]` |
 | `conveyor` | `items:60, length:36, station:4, slow:1.6, fast:.2, labels:[manual, automated]` | `(sJam, sFix)` → `{waiting, through}` | `p[-2,7,17] l[1,-3,-4]` |

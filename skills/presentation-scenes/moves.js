@@ -310,7 +310,7 @@ const Moves = (() => {
 
   // A made-up AI chat screen: a question types in, it thinks, the answer writes itself, then a chart (and the
   // query it ran) appear. For showing an AI tool without real data or a real recording. All content is yours.
-  function chatScreen(group, { question, answer, title = 'Ask your data', working = null, chart = null,
+  function chatScreen(group, { question, answer, title = 'Ask your data', working = null, workingLabel = 'QUERY IT RAN', chart = null,
                                 w = 12.8, h = 8, at = [0, 0, -6], ry = 0, type = 22, think = 1.6, write = 70 } = {}) {
     const W = 1600, H = Math.round(W * h / w), c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.anisotropy = 8;
@@ -349,7 +349,7 @@ const Moves = (() => {
           if (ln.trim()) lines.push(ln.trim());
           const ph = 30 + lines.length * 36;
           g.globalAlpha = wk; g.fillStyle = '#eceef2'; g.fillRect(60, y, W - 120, ph);
-          g.fillStyle = '#5f6878'; g.font = '600 20px ' + Theme.canvasFont; g.fillText('QUERY IT RAN', 80, y - 8);
+          g.fillStyle = '#5f6878'; g.font = '600 20px ' + Theme.canvasFont; g.fillText(workingLabel, 80, y - 8);
           g.fillStyle = '#3b4252'; g.font = '26px Consolas, monospace';
           lines.forEach((l, i) => g.fillText(l, 80, y + 40 + i * 36)); g.globalAlpha = 1;
           y += ph + 40;
