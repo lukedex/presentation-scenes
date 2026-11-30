@@ -2,6 +2,7 @@
    A page defines its scenes and calls Deck.start([...scenes], { title, theme, foot }). See template.html.
    theme: 'dark' (default), 'light', or { base:'light', accent:'#hex', warm:'#hex', ... } (fields in THEMES below).
    Scene code can read Theme.* (e.g. hex(Theme.accent)) and use glowMaterial(colour) for glowing things.
+   brand: a brand kit (see brand-template.js): colours, logo (corner + text beats with logo:true), font, footer.
    Keys: →/space/PageDown next · ← back · O overview · N notes · B black · F full screen
          R record a backup video (plays the whole deck by itself) · Esc close / stop recording · Home start */
 
@@ -41,7 +42,9 @@ const Deck = (() => {
   const SPACING = 160;           // distance between scenes; the camera flies between them
   const MOVE = 2.4, FLY = 3.4;    // seconds for a camera move inside a scene / between scenes
   let renderer, world, camera, scenes, flat, cur = 0, beatStart = 0, camFrom = null, curCam = null, fromScene = 0;
-  let rec = null, fadeToken = 0;
+  let rec = null, fadeToken = 0, logoSrc = null;
+  const luminance = c => { const v = new THREE.Color(c); return [v.r, v.g, v.b].map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], 0); };
+  const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
   const $ = id => document.getElementById(id);
 
   const CSS = `
@@ -69,11 +72,21 @@ const Deck = (() => {
   #overview .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:16px; }
   #overview button { text-align:left; background:transparent; border:1px solid var(--dim); color:var(--ink); padding:18px; border-radius:10px; font:inherit; cursor:pointer; }
   #overview button:hover, #overview button.on { border-color:var(--accent); }
-  #overview b { display:block; font-size:13px; color:var(--dim); font-weight:500; margin-bottom:6px; }`;
+  #overview b { display:block; font-size:13px; color:var(--dim); font-weight:500; margin-bottom:6px; }
+  #logo { position:fixed; display:none; z-index:4; opacity:.95; pointer-events:none; }
+  #logo.top-left { top:4vh; left:5vw; } #logo.top-right { top:4vh; right:5vw; } #logo.bottom-right { bottom:3vh; right:5vw; }
+  #logo.bottom-left { bottom:3vh; left:5vw; } #logo.none { display:none !important; }
+  #stage .slogo { display:none; height:clamp(48px,10vh,130px); margin:0 auto 3.5vh; }`;
 
-  function applyTheme(t) {
-    const base = THEMES[(typeof t === 'object' ? t.base : t) || 'dark'] || THEMES.dark;
-    Theme = { ...base, ...(typeof t === 'object' ? t : {}) };
+  const COLOUR_KEYS = ['accent', 'warm', 'bar', 'ink', 'bg', 'dim', 'card', 'grid1', 'grid2', 'dust'];
+  function applyTheme(t, brand) {
+    const tObj = typeof t === 'object' && t ? t : {};
+    const baseName = brand?.base || tObj.base || (typeof t === 'string' ? t : 'dark');
+    const base = THEMES[baseName] || THEMES.dark;
+    const brandColours = brand ? Object.fromEntries(COLOUR_KEYS.filter(k => brand[k]).map(k => [k, brand[k]])) : {};
+    Theme = { ...base, ...tObj, ...brandColours };
+    if (brand?.font?.family) Theme.font = `"${brand.font.family}", ${base.font}`;
+    Theme.canvasFont = Theme.font;   // font for text drawn onto 3D objects
     Theme.shadow = Theme.dark ? '0 2px 20px rgba(0,0,0,.6)' : '0 1px 14px rgba(255,255,255,.95)';
     const r = document.documentElement.style;
     ['bg', 'ink', 'dim', 'accent', 'warm', 'font', 'shadow'].forEach(k => r.setProperty('--' + k, Theme[k]));
@@ -84,7 +97,8 @@ const Deck = (() => {
     document.body.insertAdjacentHTML('beforeend', `
       <div id="caption"></div>
       <div id="counter"><div class="lab"></div><div class="num"></div></div>
-      <div id="stage"><div class="big"></div><div class="small"></div></div>
+      <div id="stage"><img class="slogo" alt=""><div class="big"></div><div class="small"></div></div>
+      <img id="logo" alt="">
       <div id="foot"></div><div id="progress"></div><div id="notes"></div>
       <div id="hint">Click or → next · ← back · O overview · N notes · F full screen · B black · R record backup</div>
       <div id="black"></div><div id="rec">● Recording, keep this window visible · Esc to stop</div>
@@ -126,7 +140,18 @@ const Deck = (() => {
       world.add(new THREE.Points(g, new THREE.PointsMaterial({ color:hex(Theme.dust), size:1.6, sizeAttenuation:false, transparent:true, opacity:.5 })));
     }
     flat = []; scenes.forEach((S, si) => S.beats.forEach((B, bi) => flat.push({ si, bi })));
-    $('foot').textContent = opts.foot ?? 'Illustrative numbers only.';
+    const b = opts.brand;
+    $('foot').textContent = opts.foot ?? b?.footer ?? 'Illustrative numbers only.';
+    logoSrc = b ? (Theme.dark ? (b.logoDark || b.logo) : b.logo) : null;
+    if (logoSrc) {
+      const L = $('logo'); L.src = logoSrc; L.className = b.logoPosition || 'top-left'; L.style.height = (b.logoHeight || 34) + 'px';
+      L.style.display = 'block'; $('stage').querySelector('.slogo').src = logoSrc;
+    }
+    // Readability check for brand colours (WCAG contrast). Shows in the browser console.
+    [['ink', 4.5, 'text'], ['dim', 3, 'small text'], ['accent', 3, 'highlights']].forEach(([k, min, what]) => {
+      const c = contrast(Theme[k], Theme.bg);
+      if (c < min) console.warn(`Brand check: ${what} colour ${Theme[k]} on background ${Theme.bg} has contrast ${c.toFixed(1)} (needs ${min}+). Pick a darker/lighter shade.`);
+    });
     scenes.forEach(() => $('progress').appendChild(document.createElement('span')));
     const grid = $('overview').querySelector('.grid');
     scenes.forEach((S, si) => {
@@ -171,6 +196,7 @@ const Deck = (() => {
     }
     $('stage').querySelector('.big').innerHTML = big;
     $('stage').querySelector('.small').innerHTML = B.small || '';
+    $('stage').querySelector('.slogo').style.display = B.logo && logoSrc ? 'block' : 'none';
   }
   function setCounter(lab, num) {
     const el = $('counter');
@@ -240,6 +266,11 @@ const Deck = (() => {
   function composite() {   // draw the 3D frame plus the HTML text into the recording
     const { c, ctx } = rec, k = c.width / innerWidth;
     ctx.globalAlpha = 1; ctx.drawImage(renderer.domElement, 0, 0, c.width, c.height);
+    [[$('logo'), 1], [$('stage').querySelector('.slogo'), parseFloat(getComputedStyle($('stage')).opacity)]].forEach(([img, op]) => {
+      if (!logoSrc || !img.complete || getComputedStyle(img).display === 'none' || op < .02) return;
+      const r = img.getBoundingClientRect();
+      try { ctx.globalAlpha = op * .95; ctx.drawImage(img, r.left * k, r.top * k, r.width * k, r.height * k); } catch (err) {}
+    });
     const items = [['caption', 'caption'], ['counter', 'counter', '.lab'], ['counter', 'counter', '.num'],
                    ['stage', 'stage', '.big'], ['stage', 'stage', '.small'], ['foot', 'foot']];
     for (const [id, opId, sel] of items) {
@@ -275,7 +306,13 @@ const Deck = (() => {
   }
 
   function start(defs, opts = {}) {
-    applyTheme(opts.theme); injectUI(); setup(defs, opts);
+    const f = opts.brand?.font;   // brand font file: load it before anything draws text
+    const ready = f?.src ? new FontFace(f.family, `url(${f.src})`).load().then(face => document.fonts.add(face))
+      .catch(err => console.warn('Brand font did not load, using the default font.', err)) : Promise.resolve();
+    ready.then(() => run(defs, opts));
+  }
+  function run(defs, opts) {
+    applyTheme(opts.theme, opts.brand); injectUI(); setup(defs, opts);
     addEventListener('resize', resize); resize();
     addEventListener('keydown', keys);
     renderer.domElement.addEventListener('click', () => go(cur + 1));
@@ -283,5 +320,5 @@ const Deck = (() => {
     cur = 0; go(0, { instant:true });
     requestAnimationFrame(frame);
   }
-  return { start, go, get index() { return cur; }, get beats() { return flat.length; } };
+  return { start, go, contrast, get index() { return cur; }, get beats() { return flat.length; } };
 })();

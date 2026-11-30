@@ -48,17 +48,17 @@ const Moves = (() => {
       const s = W / 1792; g.save(); g.scale(s, s); const w = 1792, h = H / s;
       g.fillStyle = '#f3f2f1'; g.fillRect(0, 0, w, h);
       g.fillStyle = '#252423'; g.fillRect(0, 0, w, 90);
-      g.fillStyle = '#fff'; g.font = '600 44px Segoe UI, Arial'; g.fillText(title, 40, 60);
-      g.fillStyle = '#bbb'; g.font = '26px Segoe UI, Arial'; g.textAlign = 'right'; g.fillText(tag, w - 40, 58); g.textAlign = 'left';
+      g.fillStyle = '#fff'; g.font = `600 44px ${Theme.canvasFont}`; g.fillText(title, 40, 60);
+      g.fillStyle = '#bbb'; g.font = `26px ${Theme.canvasFont}`; g.textAlign = 'right'; g.fillText(tag, w - 40, 58); g.textAlign = 'left';
       const kw = (w - 80 - (kpis.length - 1) * 30) / kpis.length;
       kpis.forEach(([l, val], i) => {
         const x = 40 + i * (kw + 30); g.fillStyle = '#fff'; g.fillRect(x, 120, kw, 170);
-        g.fillStyle = '#605e5c'; g.font = '28px Segoe UI, Arial'; g.fillText(l, x + 24, 170);
-        g.fillStyle = '#252423'; g.font = '600 66px Segoe UI, Arial'; g.fillText(val, x + 24, 255);
+        g.fillStyle = '#605e5c'; g.font = `28px ${Theme.canvasFont}`; g.fillText(l, x + 24, 170);
+        g.fillStyle = '#252423'; g.font = `600 66px ${Theme.canvasFont}`; g.fillText(val, x + 24, 255);
       });
       const top = 320, bh = h - top - 48, ch = bh - 120;
       g.fillStyle = '#fff'; g.fillRect(40, top, 830, bh); g.fillRect(900, top, 852, bh);
-      g.fillStyle = '#605e5c'; g.font = '28px Segoe UI, Arial'; g.fillText(barTitle, 64, top + 50); g.fillText(lineTitle, 924, top + 50);
+      g.fillStyle = '#605e5c'; g.font = `28px ${Theme.canvasFont}`; g.fillText(barTitle, 64, top + 50); g.fillText(lineTitle, 924, top + 50);
       const base = top + bh - 40, bw = 740 / bars.length;
       bars.forEach((b, i) => { g.fillStyle = '#118dff'; g.fillRect(80 + i * bw, base - b * ch, bw * .66, b * ch); });
       g.strokeStyle = '#118dff'; g.lineWidth = 6; g.beginPath();
@@ -93,7 +93,7 @@ const Moves = (() => {
     const cards = texts.map((q, i) => {
       const tex = canvasTex(640, 240, (g, w, h) => {
         g.fillStyle = colour; g.fillRect(0, 0, w, h); g.fillStyle = stripe; g.fillRect(0, 0, 14, h);
-        g.fillStyle = '#1b1b1b'; g.font = '600 40px Segoe UI, Arial';
+        g.fillStyle = '#1b1b1b'; g.font = `600 40px ${Theme.canvasFont}`;
         let line = '', y = 92;
         q.split(' ').forEach(wd => { if (g.measureText(line + wd).width > 560) { g.fillText(line, 44, y); line = ''; y += 52; } line += wd + ' '; });
         g.fillText(line, 44, y);
@@ -181,8 +181,8 @@ const Moves = (() => {
     if (label) {
       const hex = '#' + new THREE.Color(colour).getHexString();
       tag = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.5), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(1200, 200, g => {
-        g.fillStyle = hex; g.font = '700 92px Segoe UI, Arial'; g.fillText(label.title || '', 10, 110);
-        g.fillStyle = Theme.dark ? '#e6eef5' : Theme.ink; g.font = '40px Segoe UI, Arial'; g.fillText(label.sub || '', 10, 180);
+        g.fillStyle = hex; g.font = `700 92px ${Theme.canvasFont}`; g.fillText(label.title || '', 10, 110);
+        g.fillStyle = Theme.dark ? '#e6eef5' : Theme.ink; g.font = `40px ${Theme.canvasFont}`; g.fillText(label.sub || '', 10, 180);
       }) }));
       tag.rotation.set(-.35, .35, 0); tag.scale.setScalar(1.4); tag.position.set(...labelAt); group.add(tag);
     }
@@ -286,8 +286,8 @@ const Moves = (() => {
       failed = true;
       mat.map = canvasTex(1280, 720, (g, W, H) => {
         g.fillStyle = '#1d2029'; g.fillRect(0, 0, W, H); g.fillStyle = '#9aa3b8'; g.textAlign = 'center';
-        g.font = '600 46px Segoe UI, Arial'; g.fillText('Recording goes here', W / 2, H / 2 - 20);
-        g.font = '32px Segoe UI, Arial'; g.fillText(`Put "${src}" next to the deck file`, W / 2, H / 2 + 40);
+        g.font = `600 46px ${Theme.canvasFont}`; g.fillText('Recording goes here', W / 2, H / 2 - 20);
+        g.font = `32px ${Theme.canvasFont}`; g.fillText(`Put "${src}" next to the deck file`, W / 2, H / 2 + 40);
       });
       mat.needsUpdate = true;
     };
@@ -326,17 +326,17 @@ const Moves = (() => {
       g.fillStyle = '#f7f7f8'; g.fillRect(0, 0, W, H);
       g.fillStyle = '#1f2430'; g.fillRect(0, 0, W, 86);
       g.fillStyle = Theme.accent; g.beginPath(); g.arc(52, 43, 14, 0, 7); g.fill();
-      g.fillStyle = '#fff'; g.font = '600 36px Segoe UI, Arial'; g.fillText(title, 84, 56);
+      g.fillStyle = '#fff'; g.font = `600 36px ${Theme.canvasFont}`; g.fillText(title, 84, 56);
       // question bubble (right)
-      g.font = '34px Segoe UI, Arial';
+      g.font = `34px ${Theme.canvasFont}`;
       const q = question.slice(0, qn) + (qn < question.length ? '▍' : '');
       const qw = Math.min(W * .62, g.measureText(question).width + 60), qx = W - 50 - qw;
       g.fillStyle = '#dfe9ff'; g.beginPath(); g.roundRect ? g.roundRect(qx, 120, qw, 110, 24) : g.rect(qx, 120, qw, 110); g.fill();
       g.fillStyle = '#1b2232'; wrap(q, qx + 30, 186, qw - 60, 44);
       let y = 290;
-      if (dots >= 0) { g.fillStyle = '#7a8394'; g.font = 'italic 32px Segoe UI, Arial'; g.fillText('Thinking' + '.'.repeat(dots), 60, y + 30); }
+      if (dots >= 0) { g.fillStyle = '#7a8394'; g.font = `italic 32px ${Theme.canvasFont}`; g.fillText('Thinking' + '.'.repeat(dots), 60, y + 30); }
       if (an > 0) {
-        g.fillStyle = '#1b2232'; g.font = '34px Segoe UI, Arial';
+        g.fillStyle = '#1b2232'; g.font = `34px ${Theme.canvasFont}`;
         y = wrap(answer.slice(0, an), 60, y + 30, W - 140, 46);
         if (working && wk > 0) {
           g.globalAlpha = wk; g.fillStyle = '#eceef2'; g.fillRect(60, y, W - 120, 64);
@@ -345,10 +345,10 @@ const Moves = (() => {
         }
         if (chart && ck > 0) {
           const top = y + 10, base = H - 60, bw = (W - 200) / chart.values.length;
-          g.fillStyle = '#5f6878'; g.font = '26px Segoe UI, Arial';
+          g.fillStyle = '#5f6878'; g.font = `26px ${Theme.canvasFont}`;
           chart.values.forEach((v, i) => {
             const hh = (base - top - 40) * v * ck, x = 80 + i * bw;
-            g.fillStyle = i === (chart.highlight ?? -1) ? Theme.warm : '#2463eb'; g.fillRect(x, base - hh, bw * .62, hh);
+            g.fillStyle = i === (chart.highlight ?? -1) ? Theme.warm : Theme.bar; g.fillRect(x, base - hh, bw * .62, hh);
             g.fillStyle = '#5f6878'; g.fillText(chart.labels?.[i] ?? '', x, base + 34);
           });
         }
@@ -408,8 +408,8 @@ const Moves = (() => {
     const top = at[1] + pages * page[1], target = [at[0], top + 3.4, at[2]];
     const sum = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 5.94), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: canvasTex(840, 1188, (g, W, H) => {
       g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); g.fillStyle = Theme.accent; g.fillRect(0, 0, W, 18);
-      g.fillStyle = '#1b2232'; g.font = '700 64px Segoe UI, Arial'; g.fillText(title, 60, 140);
-      g.font = '40px Segoe UI, Arial'; let y = 250;
+      g.fillStyle = '#1b2232'; g.font = `700 64px ${Theme.canvasFont}`; g.fillText(title, 60, 140);
+      g.font = `40px ${Theme.canvasFont}`; let y = 250;
       lines.forEach(l => {
         g.fillStyle = Theme.accent; g.beginPath(); g.arc(76, y - 13, 9, 0, 7); g.fill(); g.fillStyle = '#1b2232';
         let line = '';
@@ -452,7 +452,7 @@ const Moves = (() => {
     arch.position.set(sx, at[1], at[2]); group.add(arch);
     const tags = labels.map((txt, k) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(4, .8), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTex(800, 160, g => {
-        g.fillStyle = k ? Theme.accent : '#e05656'; g.fillRect(0, 0, 800, 160); g.fillStyle = '#fff'; g.font = '700 84px Segoe UI, Arial'; g.textAlign = 'center'; g.fillText(txt, 400, 112);
+        g.fillStyle = k ? Theme.accent : '#e05656'; g.fillRect(0, 0, 800, 160); g.fillStyle = '#fff'; g.font = `700 84px ${Theme.canvasFont}`; g.textAlign = 'center'; g.fillText(txt, 400, 112);
       }) }));
       m.position.set(sx, at[1] + 4.1, at[2]); group.add(m); return m;
     });
@@ -488,7 +488,7 @@ const Moves = (() => {
                          length = 20, at = [0, -4.5, -2], gapZ = 3.6 } = {}) {
     const x0 = at[0] - length / 2, cols = [hex(Theme.dim), hex(Theme.accent)];
     const label = (txt, align, col) => new THREE.Mesh(new THREE.PlaneGeometry(5, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false,
-      map: canvasTex(1000, 200, g => { g.fillStyle = col; g.font = '700 120px Segoe UI, Arial'; g.textAlign = align; g.fillText(txt, align === 'right' ? 990 : 10, 145); }) }));
+      map: canvasTex(1000, 200, g => { g.fillStyle = col; g.font = `700 120px ${Theme.canvasFont}`; g.textAlign = align; g.fillText(txt, align === 'right' ? 990 : 10, 145); }) }));
     const L = lanes.map((ln, i) => {
       const z = at[2] + (i - (lanes.length - 1) / 2) * gapZ, col = ln.colour ?? cols[i % 2];
       const track = new THREE.Mesh(new THREE.BoxGeometry(length, .08, 1.6), new THREE.MeshStandardMaterial({ color: hex(Theme.grid1) }));
@@ -624,7 +624,7 @@ const Moves = (() => {
       const mat = new THREE.MeshStandardMaterial({ color: col, roughness: .5 });
       const W = cfg.weights.map(v => { const m = new THREE.Mesh(new THREE.BoxGeometry(.5 + .35 * v, .25 + .3 * v, .5 + .35 * v), mat); group.add(m); return { m, v, h: .25 + .3 * v }; });
       const tag = new THREE.Mesh(new THREE.PlaneGeometry(3.2, .8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(640, 160, g => {
-        g.fillStyle = '#' + new THREE.Color(col).getHexString(); g.font = '700 96px Segoe UI, Arial'; g.textAlign = 'center'; g.fillText(cfg.label, 320, 116);
+        g.fillStyle = '#' + new THREE.Color(col).getHexString(); g.font = `700 96px ${Theme.canvasFont}`; g.textAlign = 'center'; g.fillText(cfg.label, 320, 116);
       }) }));
       tag.position.set(at[0] + sd * beam / 2, at[1] + .6, at[2] + 1.6); group.add(tag);
       return { sd, pan, str, W };
@@ -761,8 +761,8 @@ const Moves = (() => {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, 2.4, 8), new THREE.MeshStandardMaterial({ color: hex(Theme.dim) }));
       post.position.set(x, at[1] + 1.2, z); group.add(post);
       const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(700, 300, g => {
-        g.fillStyle = Theme.dark ? '#ffffff' : Theme.ink; g.font = '700 110px Segoe UI, Arial'; g.fillText(st.label, 10, 120);
-        g.fillStyle = '#' + new THREE.Color(colour).getHexString(); g.font = '600 72px Segoe UI, Arial'; g.fillText(st.when || '', 10, 230);
+        g.fillStyle = Theme.dark ? '#ffffff' : Theme.ink; g.font = `700 110px ${Theme.canvasFont}`; g.fillText(st.label, 10, 120);
+        g.fillStyle = '#' + new THREE.Color(colour).getHexString(); g.font = `600 72px ${Theme.canvasFont}`; g.fillText(st.when || '', 10, 230);
       }) });
       const tag = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.97), mat); tag.position.set(x + 2.2, at[1] + 3.2, z); group.add(tag);
       return { post, tag, mat };

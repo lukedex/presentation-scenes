@@ -12,7 +12,9 @@ Files in this skill's folder (`${CLAUDE_SKILL_DIR}` in Claude Code):
 - `deck.js`: the engine. `moves.js`: reusable animations (list at the top of the file).
 - `template.html`: a small example deck to copy. `examples/moves-gallery.html`: one working scene per move.
   Read it to see each move's options and timing.
-- `build.py`: packs a deck into one file. `vendor/three.min.js`: three.js r128 (MIT).
+- `brand-template.js`: brand kit (colours, logo, font, footer). See step 1b.
+- `build.py`: packs a deck into one file, including any `'@inline:path'` logo/font files.
+  `vendor/three.min.js`: three.js r128 (MIT).
 
 ## Rules
 - **Made-up numbers by default.** Show "Illustrative numbers only." (the engine does this; change it with
@@ -31,6 +33,28 @@ Files in this skill's folder (`${CLAUDE_SKILL_DIR}` in Claude Code):
 - Rough length. Plan about 1 scene per 1.5–2 minutes, so a 20-minute talk is 10–12 scenes.
 - The room: dark (theme `'dark'`, the most wow) or bright (`'light'`). Ask for brand colours if they want them.
 - Whether they have a screen recording of the real tool they can show (see Rules).
+
+## 1b. Branding (if they want it)
+Ask once: "Use your organisation's branding? You can give me the colours, logo and font, or point me at your
+website and I'll pull them from there." Then build a brand kit: copy `brand-template.js` to
+`presentations/brand/brand.js` and put the files beside it.
+- **They provide it:** hex colours, a logo (SVG, or a PNG with a transparent background; ideally a light and a
+  dark version), a font file if they have one they're allowed to use, and any footer line (e.g. "Internal").
+  Brand guidelines PDFs are fine: read the colours and rules from them.
+- **From their website:** only the site they name, nothing else and no searches. Open it with the browser or
+  fetch tools and read:
+  - **Colours:** the `theme-color` meta tag, CSS custom properties, button and link colours, and header
+    background. Pick one main colour (accent), one second colour (warm) and, if obvious, a chart colour.
+  - **Logo:** the header logo (SVG preferred) or the brand/press/media page. Note the image URL.
+  - **Font:** `font-family` in the CSS. If it's a free Google Font, the woff2 can be downloaded. If it's a paid
+    or custom font, don't download it: pick the nearest free font and say so.
+  Show what you found (colour hex codes, logo URL, font) and **ask before downloading** any file. Logos are
+  trademarks: use them only in the user's own organisation's decks, or with permission.
+- **Check:** pick `base` dark or light to suit both the logo and the room. Look in the console for "Brand check"
+  warnings about low contrast and fix those colours (use a darker or lighter shade of the same hue). Give dark
+  backgrounds the logo version made for dark. Use the accent sparingly, on the one thing that matters in each scene.
+- Pass it in: `<script src="../brand/brand.js"></script>` after `moves.js`, then `Deck.start([...], { brand: BRAND })`.
+  A text beat with `logo: true` shows the logo large above the text (good for the opening and closing).
 
 ## 2. Plan the talk, then get a yes
 Read `planning.md`. Then write the plan table: each scene's type (text or 3D), metaphor and move, one line per
