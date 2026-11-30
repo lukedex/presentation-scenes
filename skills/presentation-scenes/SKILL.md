@@ -7,8 +7,12 @@ description: Build a whole talk as a click-through 3D deck (one offline web page
 
 A deck is one offline web page that replaces PowerPoint for talks meant to wow. The deck is a run of scenes in one
 3D world, and the camera flies from one to the next. Each scene makes one point in 1–5 clicks ("beats").
-Files in this skill's folder (`${CLAUDE_SKILL_DIR}` in Claude Code): `deck.js` (engine), `template.html`
-(example deck), `build.py` (packs it into one file), `vendor/three.min.js` (three.js r128, MIT).
+Files in this skill's folder (`${CLAUDE_SKILL_DIR}` in Claude Code):
+- `planning.md`: arcs by purpose, metaphor catalogue, numbers, captions, timing. **Read it before planning.**
+- `deck.js`: the engine. `moves.js`: reusable animations (list at the top of the file).
+- `template.html`: a small example deck to copy. `examples/moves-gallery.html`: one working scene per move.
+  Read it to see each move's options and timing.
+- `build.py`: packs a deck into one file. `vendor/three.min.js`: three.js r128 (MIT).
 
 ## Rules
 - **Made-up numbers by default.** Show "Illustrative numbers only." (the engine does this; change it with
@@ -25,19 +29,19 @@ Files in this skill's folder (`${CLAUDE_SKILL_DIR}` in Claude Code): `deck.js` (
 - Rough length. Plan about 1 scene per 1.5–2 minutes, so a 20-minute talk is 10–12 scenes.
 
 ## 2. Plan the talk, then get a yes
-Write a scene list: title, type (text or 3D), and one line per beat. Show it before building.
-- **Arc:** hook → the problem people feel → what it costs → the turn (the new thing) → proof → the ask → close.
-- **Mix the scene types.** Heavy 3D scenes land harder with quiet text scenes between them. A good ratio is
-  about 1 text scene to 1–2 3D scenes. Open and close on text.
-- **One physical metaphor per 3D scene.** Turn the abstract into an object: questions as cards, a backlog as a
-  tower, capacity as a layer, adoption as lights on a floor, risk as something tipping, time as a stack of
-  blocks.
-- **Make sizes visible.** One block = one hour, one card = one question. Let the pile grow while a counter runs.
-- **Captions are one line, a claim not a label.** "Every new question joins a queue", not "Queue".
-- **Notes carry the detail:** 2–3 spoken sentences per beat, with the numbers spelt out.
+Read `planning.md`. Then write the plan table: each scene's type (text or 3D), metaphor and move, one line per
+beat, and minutes. Show it and get a yes before building.
+- Pick the arc that matches the purpose. Mix the scene types, about 1 text scene per 1–2 3D scenes, and open
+  and close on text.
+- One physical metaphor per 3D scene, taken from the catalogue or invented. Make sizes visible: one object
+  = one unit, with a counter running.
+- Captions are one-line claims. The notes carry the detail (2–3 spoken sentences per beat).
 
 ## 3. Build
-1. Copy `template.html` to `presentations/src/<name>.html`. Keep its two `<script src>` lines.
+1. Copy `template.html` to `presentations/src/<name>.html`. Keep its three `<script src>` lines.
+   **Use moves first.** `Moves.pile`, `Moves.throwCards` and the rest (see `moves.js` and the gallery) cover the
+   common metaphors. Each returns `update(s)`, where `s` = seconds since it should start, usually `e[b] - delay`.
+   Write new 3D code only for what no move covers.
 2. Write the deck as a list passed to `Deck.start([...], { title })`:
    - **Text scene:** `{ title, beats:[{ big, small, note, count? }] }`. `big` is large centre text and can hold
      `<em>` for accent colour. `count:{ to, from?, dur?, delay?, fmt? }` counts up into `{n}` in `big`.
@@ -52,8 +56,8 @@ Write a scene list: title, type (text or 3D), and one line per beat. Show it bef
    - `hold` = seconds that beat stays up in the recorded backup video (default 8 for 3D, 5 for text).
 3. Pack it into one offline file (about 600 KB):
    `python "${CLAUDE_SKILL_DIR}/build.py" presentations/src/<name>.html presentations/<name>.html`
-   (Outside Claude Code, use this skill folder's path.) **No Python?** Copy `deck.js` and `vendor/three.min.js`
-   next to the source page and open that.
+   (Outside Claude Code, use this skill folder's path.) **No Python?** Copy `deck.js`, `moves.js` and
+   `vendor/three.min.js` next to the source page and open that.
 
 ## 4. Check every scene
 - Serve the folder (`python -m http.server 8000 --directory presentations`) and open the page in a browser

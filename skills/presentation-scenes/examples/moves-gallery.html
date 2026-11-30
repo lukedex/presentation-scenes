@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moves gallery</title>
+</head>
+<body>
+<script src="three.min.js"></script>
+<script src="deck.js"></script>
+<script src="moves.js"></script>
+<script>
+/* One scene per move, as a working reference. Numbers are made up. */
+const FLOOR = -4.5;
+const floorGrid = group => { const g = new THREE.GridHelper(120, 120, 0x2a3557, 0x1a2240); g.position.y = FLOOR; group.add(g); };
+
+const shatterScene = {
+  title: 'shatter',
+  beats: [
+    { caption: 'Moves.shatter: the expected thing…', cam: { p:[0,0,13.2], l:[0,0,0] }, note: 'A dashboard, or a dull slide.' },
+    { caption: '…breaks.', cam: { p:[0,0,13.2], l:[0,0,0] }, note: 'Tiles fly towards the audience and fall.' },
+  ],
+  build(group) {
+    const sh = Moves.shatter(group, { draw: Moves.dashboard({ title: 'Weekly report' }) });
+    return ({ e }) => sh.update(e[1]);
+  },
+};
+
+const cardsScene = {
+  title: 'throwCards',
+  beats: [{ caption: 'Moves.throwCards: questions bounce off.', cam: { p:[4.5,1.5,15], l:[-2.5,-2.2,-7] }, note: 'Cards hit a panel and land on the floor.' }],
+  build(group) {
+    floorGrid(group);
+    Moves.panel(group, { draw: Moves.dashboard(), at: [0, FLOOR + 7.875 / 2, -8] });
+    const cards = Moves.throwCards(group, { texts: ['Why did sales dip on Tuesday?', 'Which region is growing fastest?', 'What if we leave out one-offs?', 'How does this compare with last year?'] });
+    return ({ e }) => cards.update(e[0] - .8);
+  },
+};
+
+const queueScene = {
+  title: 'pile + sweepLayer + sparks',
+  beats: [
+    { caption: 'Moves.pile: the backlog grows, week by week.', cam: { p:[16,8,26], l:[0,4,-6] }, note: '34 a week for 12 weeks.' },
+    { caption: 'sweepLayer arrives; the pile drains into sparks.', cam: { p:[14,10,22], l:[-1,-1.5,-6] }, note: 'Top first, each card becomes an answer.' },
+  ],
+  build(group) {
+    floorGrid(group);
+    const p = Moves.pile(group, { count: 408, at: [4, FLOOR, -6], steps: 12 });
+    const layer = Moves.sweepLayer(group, { label: { title: 'NEW TOOL', sub: 'a short line about what it does' } });
+    const sp = Moves.sparks(group, { count: 408, from: [4, FLOOR, -6], to: [-2, 2, 8], dur: 4 });
+    return ({ e, beat, setCounter }) => {
+      const r = p.update(e[0] - .5, e[1] - 1.6);
+      layer.update(e[1]); sp.update(e[1] - 1.6);
+      if (beat >= 0) setCounter('Waiting', r.left.toLocaleString('en-GB'));
+    };
+  },
+};
+
+const lightsScene = {
+  title: 'lights',
+  beats: [{ caption: 'Moves.lights: usage spreads, faster and faster.', cam: { p:[0,32,26], l:[0,FLOOR,-12] }, note: '1,300 lights over five seconds.' }],
+  build(group) {
+    floorGrid(group);
+    const L = Moves.lights(group, { count: 1300 });
+    return ({ e, now, setCounter }) => setCounter('Users', L.update(e[0] - .6, now).toLocaleString('en-GB'));
+  },
+};
+
+let doms;
+const dominoScene = {
+  title: 'dominoes',
+  beats: [
+    { caption: 'Moves.dominoes: each one 1.5× the last.', cam: t => doms.camAt(t - 1.2), note: 'The camera follows the falling front.' },
+    { caption: 'Twelve steps. Thirty-five metres.', cam: { p:[8, 10, 62], l:[34, 6, 0] }, note: 'Pull back to see the whole chain.' },
+  ],
+  build(group) {
+    floorGrid(group);
+    doms = Moves.dominoes(group, { at: [0, FLOOR, 0] });
+    return ({ e, beat, setCounter }) => {
+      const i = doms.update(e[0] - 1.2);
+      if (beat >= 0) setCounter(`Domino ${i + 1}`, `${doms.list[i].h.toFixed(1)} m tall`);
+    };
+  },
+};
+
+const towerScene = {
+  title: 'barsToTower',
+  beats: [
+    { caption: 'Moves.barsToTower: a normal chart…', cam: { p:[3,1,16], l:[0,-1.5,0] }, note: 'Six bars grow.' },
+    { caption: '…until one bar leaves the chart.', cam: { p:[18,12,60], l:[0,15,0] }, note: 'The last bar grows to ten times the others.' },
+  ],
+  build(group) {
+    const b = Moves.barsToTower(group, { at: [0, FLOOR, 0] });
+    return ({ e }) => b.update(e[0] - .3, e[1] - .6);
+  },
+};
+
+Deck.start([
+  { title: 'Gallery', beats: [{ big: 'Moves gallery', small: 'One scene per move in moves.js', note: 'Click through to see each move.' }] },
+  shatterScene, cardsScene, queueScene, lightsScene, dominoScene, towerScene,
+  { title: 'End', beats: [{ big: '{n} moves', count: { to: 9, delay: .4, dur: 1.5 }, small: 'Mix them; one metaphor per scene.', note: 'End.' }] },
+], { title: 'Moves gallery' });
+</script>
+</body>
+</html>
