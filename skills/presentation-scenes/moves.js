@@ -338,10 +338,17 @@ const Moves = (() => {
       if (an > 0) {
         g.fillStyle = '#1b2232'; g.font = `34px ${Theme.canvasFont}`;
         y = wrap(answer.slice(0, an), 60, y + 30, W - 140, 46);
-        if (working && wk > 0) {
-          g.globalAlpha = wk; g.fillStyle = '#eceef2'; g.fillRect(60, y, W - 120, 64);
-          g.fillStyle = '#5f6878'; g.font = '24px Consolas, monospace'; g.fillText(working.slice(0, 110), 80, y + 41); g.globalAlpha = 1;
-          y += 90;
+        if (working && wk > 0) {   // the query it ran, wrapped, in a panel
+          g.font = '26px Consolas, monospace';
+          const lines = [], words = working.split(' '); let ln = '';
+          words.forEach(wd => { if (g.measureText(ln + wd).width > W - 200 && ln) { lines.push(ln.trim()); ln = ''; } ln += wd + ' '; });
+          if (ln.trim()) lines.push(ln.trim());
+          const ph = 30 + lines.length * 36;
+          g.globalAlpha = wk; g.fillStyle = '#eceef2'; g.fillRect(60, y, W - 120, ph);
+          g.fillStyle = '#5f6878'; g.font = '600 20px ' + Theme.canvasFont; g.fillText('QUERY IT RAN', 80, y - 8);
+          g.fillStyle = '#3b4252'; g.font = '26px Consolas, monospace';
+          lines.forEach((l, i) => g.fillText(l, 80, y + 40 + i * 36)); g.globalAlpha = 1;
+          y += ph + 40;
         }
         if (chart && ck > 0) {
           const top = y + 10, base = H - 60, bw = (W - 200) / chart.values.length;
@@ -356,9 +363,11 @@ const Moves = (() => {
       tex.needsUpdate = true;
     }
     draw(0, -1, 0, 0, 0);
-    return { holder, end: tQ + .3 + think + tA + 1.6, update(s) {
+    // update(s): the whole exchange plays from s. update(sAsk, sAnswer): the question types from sAsk and the
+    // answer waits for sAnswer (e.g. the next click), so you can pause on the question.
+    return { holder, end: tQ + .3 + think + tA + 1.6, update(s, sAnswer) {
       const qn = Math.floor(clamp(s * type, 0, question.length));
-      const t2 = s - tQ - .3, dots = t2 > 0 && t2 < think ? Math.floor(t2 * 3) % 4 : -1;
+      const t2 = sAnswer === undefined ? s - tQ - .3 : sAnswer, dots = t2 > 0 && t2 < think ? Math.floor(t2 * 3) % 4 : -1;
       const t3 = t2 - think, an = t3 > 0 ? Math.floor(clamp(t3 * write, 0, answer.length)) : 0;
       const wk = clamp((t3 - tA) / .5), ck = ease((t3 - tA - .4) / 1.2);
       const key = [qn, dots, an, Math.round(wk * 10), Math.round(ck * 40)].join('|');
