@@ -817,6 +817,28 @@ const Moves = (() => {
     } };
   }
 
-  return { panel, dashboard, shatter, throwCards, pile, sparks, sweepLayer, lights, dominoes, barsToTower, floor, video, chatScreen,
+  // A Blender model (.glb, made with blender/bake_export.py) that rises and turns into place.
+  // update(s): s < 0 hidden, then it rises over `rise` seconds. part('lamp') finds a piece named part_lamp.
+  function model(group, { src, at = [0, -4.5, -6], size = 8, ry = 0, turn = .6, rise = 1.6, glow = false, shadow = true } = {}) {
+    const holder = new THREE.Group(); group.add(holder);
+    const root = loadModel(src, { size, glow }); holder.add(root);
+    if (shadow) {   // soft contact shadow, so it sits on the floor instead of floating
+      const tex = canvasTex(256, 256, (c, w, h) => { const gr = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+        gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(.55, 'rgba(0,0,0,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, h); });
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.1, size * 1.1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+      sh.rotation.x = -Math.PI / 2; sh.position.y = .02; holder.add(noGlow(sh));
+    }
+    const part = name => root.getObjectByName('part_' + name) || root.getObjectByName(name);
+    return { root, holder, part, ready: root.ready, update(s) {
+      const k = ease(clamp(s / rise));
+      holder.visible = s >= 0;
+      holder.position.set(at[0], at[1] - (1 - k) * size * .35, at[2]);
+      holder.rotation.y = ry - turn * (1 - k);
+      holder.scale.setScalar(.85 + .15 * k);
+      return k;
+    } };
+  }
+
+  return { model, panel, dashboard, shatter, throwCards, pile, sparks, sweepLayer, lights, dominoes, barsToTower, floor, video, chatScreen,
            haystack, docStack, conveyor, race, funnel, maze, scales, network, hourglass, tide, zoomOut, roadmap };
 })();

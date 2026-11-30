@@ -66,6 +66,107 @@ function flowPoints(positions, { colour = 0xffffff, size = 2.2, opacity = .7, dr
   _flowMats.push(m);
   const pts = new THREE.Points(g, m); pts.frustumCulled = false; return pts;
 }
+// A soft beam of light (searchlight, lighthouse, torch): fades along its length and at its edges.
+// Starts at its own origin and points along +x; set .material.uniforms.opacity.value to fade it.
+function lightBeam({ length = 26, radius = 2.4, colour = 0xfff1d6, opacity = .35 } = {}) {
+  const g = new THREE.ConeGeometry(radius, length, 48, 1, true).translate(0, -length / 2, 0).rotateZ(Math.PI / 2);
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: Theme.dark ? THREE.AdditiveBlending : THREE.NormalBlending,
+    uniforms: { colour: { value: new THREE.Color(colour) }, opacity: { value: opacity } },
+    vertexShader: `varying float vAlong; varying vec3 vN, vV;
+      void main() { vAlong = 1. - uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.);
+        vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 colour; uniform float opacity; varying float vAlong; varying vec3 vN, vV;
+      void main() { float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
+        gl_FragColor = vec4(colour, opacity * edge * pow(1. - vAlong, 1.4) * smoothstep(0., .04, vAlong)); }`,
+  });
+  return new THREE.Mesh(g, m);
+}
+
+// ---------- 3D models (.glb from Blender, see blender/bake_export.py) ----------
+// loadModel(src, { size }) (src usually an @inline: path to models/<name>.glb) returns a Group at once; the model appears in it when loaded.
+// It is scaled so its largest side is `size`, centred, with its base at y = 0. Baked materials show their texture
+// as is (the light is already in it); others get normal lighting. The storyboard waits for every model.
+const _loading = [], _assetErrors = [];
+function loadModel(src, { size = 8, glow = false } = {}) {
+  const root = new THREE.Group();
+  const p = fetch(asset(src)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(buf => _parseGLB(buf)).then(inner => {
+      const box = new THREE.Box3().setFromObject(inner), d = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+      const k = size / Math.max(d.x, d.y, d.z, 1e-6);
+      inner.scale.setScalar(k); inner.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+      // glow: false (crisp), true (all of it can glow) or a list of part names that glow, e.g. ['lamp']
+      const glows = o => glow === true || (Array.isArray(glow) && glow.some(n => o.name === n || o.name === 'part_' + n));
+      inner.traverse(o => { if (o.isMesh && !glows(o)) noGlow(o); });
+      root.add(inner);
+    })
+    .catch(err => { const m = `Model did not load: ${String(src).slice(0, 80)} (${err.message || err}). ` +
+      'Unbuilt decks need a local server for models; built decks pack them in.'; console.error(m); _assetErrors.push(m); });
+  _loading.push(p); root.ready = p; return root;
+}
+async function _parseGLB(buf) {   // a small glTF 2.0 binary reader: meshes, node tree, colours and textures
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('not a .glb file');
+  let off = 12, json, bin;
+  while (off < buf.byteLength) {
+    const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);
+    if (type === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off + 8, len)));
+    else if (type === 0x004E4942) bin = buf.slice(off + 8, off + 8 + len);
+    off += 8 + len;
+  }
+  const N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+  const ARR = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+  const attr = i => {
+    const a = json.accessors[i], v = json.bufferViews[a.bufferView], n = N[a.type], A = ARR[a.componentType], el = A.BYTES_PER_ELEMENT;
+    const start = (v.byteOffset || 0) + (a.byteOffset || 0), stride = v.byteStride || n * el;
+    let arr;
+    if (stride === n * el) arr = new A(bin.slice(start, start + a.count * n * el));
+    else { const src = new A(bin.slice(start, start + (a.count - 1) * stride + n * el)), step = stride / el; arr = new A(a.count * n);
+           for (let i2 = 0; i2 < a.count; i2++) for (let k = 0; k < n; k++) arr[i2 * n + k] = src[i2 * step + k]; }
+    return new THREE.BufferAttribute(arr, n, !!a.normalized);
+  };
+  const textures = await Promise.all((json.textures || []).map(t => new Promise(res => {
+    const im = json.images[t.source], v = json.bufferViews[im.bufferView];
+    const url = URL.createObjectURL(new Blob([bin.slice(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength)], { type: im.mimeType }));
+    const img = new Image();
+    img.onload = () => { const tx = new THREE.Texture(img); tx.flipY = false; tx.anisotropy = 8; tx.needsUpdate = true; URL.revokeObjectURL(url); res(tx); };
+    img.onerror = () => res(null); img.src = url;
+  })));
+  const mats = (json.materials || []).map(m => {
+    const pbr = m.pbrMetallicRoughness || {}, f = pbr.baseColorFactor || [1, 1, 1, 1];
+    const map = pbr.baseColorTexture ? textures[pbr.baseColorTexture.index] : null;
+    const colour = new THREE.Color(f[0], f[1], f[2]).convertLinearToSRGB();
+    const common = { color: colour, map, transparent: f[3] < 1 || m.alphaMode === 'BLEND', opacity: f[3], side: m.doubleSided ? THREE.DoubleSide : THREE.FrontSide };
+    if (m.extras?.baked || /baked/i.test(m.name || '')) return new THREE.MeshBasicMaterial(common);
+    const em = m.emissiveFactor ? new THREE.Color(...m.emissiveFactor).convertLinearToSRGB() : new THREE.Color(0);
+    return new THREE.MeshStandardMaterial({ ...common, roughness: pbr.roughnessFactor ?? 1, metalness: pbr.metallicFactor ?? 1, emissive: em });
+  });
+  const fallback = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: .7 });
+  const node = i => {
+    const n = json.nodes[i], o = new THREE.Group(); o.name = n.name || '';
+    if (n.matrix) new THREE.Matrix4().fromArray(n.matrix).decompose(o.position, o.quaternion, o.scale);
+    if (n.translation) o.position.fromArray(n.translation);
+    if (n.rotation) o.quaternion.fromArray(n.rotation);
+    if (n.scale) o.scale.fromArray(n.scale);
+    if (n.mesh !== undefined) json.meshes[n.mesh].primitives.forEach(pr => {
+      if (pr.mode !== undefined && pr.mode !== 4) return;   // triangles only
+      const g = new THREE.BufferGeometry();
+      if (pr.attributes.POSITION !== undefined) g.setAttribute('position', attr(pr.attributes.POSITION));
+      if (pr.attributes.NORMAL !== undefined) g.setAttribute('normal', attr(pr.attributes.NORMAL)); else g.computeVertexNormals();
+      if (pr.attributes.TEXCOORD_0 !== undefined) g.setAttribute('uv', attr(pr.attributes.TEXCOORD_0));
+      let mat = pr.material !== undefined ? mats[pr.material] : fallback;
+      if (pr.attributes.COLOR_0 !== undefined) { g.setAttribute('color', attr(pr.attributes.COLOR_0)); mat = mat.clone(); mat.vertexColors = true; }
+      if (pr.indices !== undefined) g.setIndex(attr(pr.indices));
+      const mesh = new THREE.Mesh(g, mat); mesh.name = o.name; o.add(mesh);
+    });
+    (n.children || []).forEach(c => o.add(node(c)));
+    return o;
+  };
+  const out = new THREE.Group();
+  (json.scenes[json.scene || 0].nodes || []).forEach(i => out.add(node(i)));
+  return out;
+}
 
 // ---------- Themes: pick one in Deck.start(..., { theme }) ----------
 // 'dark' (dark rooms, most wow), 'light' (bright meeting rooms), or { base:'dark'|'light', accent:'#hex', ... } for brand colours.
@@ -476,6 +577,7 @@ const Deck = (() => {
   }
   async function storyboard() {
     looping = false; sbMode = true; if (rec) rec.r.stop();
+    await Promise.allSettled(_loading);   // models first, or their beats would look empty
     const st = document.createElement('style');
     st.textContent = '#caption,#stage,#counter{transition:none !important}'; document.head.appendChild(st);
     ['overview', 'notes', 'black'].forEach(id => toggle(id, false)); $('hint').style.display = 'none';
@@ -492,6 +594,7 @@ const Deck = (() => {
       if (issues.length) flagged.push({ beat: label, issues });
       shots.push({ img, label, said, note: B.note || '', issues });
     }
+    errors.push(..._assetErrors.filter(m => !errors.includes(m)));
     window.deckLint = { flagged, errors: errors.slice(), beats: flat.length };
     const esc = s => String(s).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
     document.body.innerHTML = `<div id="sb"><header><h1>${esc(document.title)} · storyboard</h1>

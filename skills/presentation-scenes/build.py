@@ -5,6 +5,8 @@ Usage: python build.py <source.html> <output.html>
    first, then in this skill's folder and its vendor/ folder (deck.js, moves.js, three.min.js).
 2. Every string '@inline:PATH' (in quotes, anywhere in the page or its scripts) becomes a data: URL of that file,
    so logos, fonts and small videos travel inside the deck. PATH is relative to the source file.
+3. Add --lite at the end for the lighter backup copy: each packed file NAME.ext is swapped for NAME-lite.ext when
+   that file exists (models made with bake_export.py --lite, 720p clips).
 """
 import base64
 import mimetypes
@@ -15,7 +17,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 TYPES = {'.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
          '.gif': 'image/gif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf',
-         '.mp4': 'video/mp4', '.webm': 'video/webm'}
+         '.mp4': 'video/mp4', '.webm': 'video/webm', '.glb': 'model/gltf-binary'}
 
 
 def find(name, src_dir):
@@ -27,9 +29,11 @@ def find(name, src_dir):
 
 
 def main():
-    if len(sys.argv) != 3:
+    args = [a for a in sys.argv[1:] if a != '--lite']
+    lite = '--lite' in sys.argv[1:]
+    if len(args) != 2:
         sys.exit(__doc__)
-    src, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+    src, out = pathlib.Path(args[0]), pathlib.Path(args[1])
     if src.resolve() == out.resolve():
         sys.exit('The output must be a different file from the source (the source would be overwritten).')
     html = src.read_text(encoding='utf-8')
@@ -51,6 +55,8 @@ def main():
     def inline_file(m):
         q, rel = m.group(1), m.group(2)
         p = (src.parent / rel).resolve()
+        if lite and p.with_name(p.stem + '-lite' + p.suffix).is_file():
+            p = p.with_name(p.stem + '-lite' + p.suffix)
         if not p.is_file():
             print(f'Warning: @inline file not found, left as a path: {rel} (looked at {p})')
             return m.group(0)

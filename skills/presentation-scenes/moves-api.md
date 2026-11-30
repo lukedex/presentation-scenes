@@ -43,12 +43,16 @@ Read this instead of `moves.js`. Grep `function <name>` in moves.js only for a d
 | `hourglass` | `height:6, radius:1.8, dur:6, back:1.5` | `(sRun, sBack)` → fraction run out | `p[3,1,13] l[0,-1.2,-4]` |
 | `tide` | `count:40, from:.2, to:1.6, dur:5` | `(s, now)` → houses flooded; `levelAt(s)` | `p[0,14,20] l[0,-4,-6]` |
 | `zoomOut` | `count:30000, radius:150, dur:6, start:3` | `(s, now)` → number visible; `camAt(s)`, `countAt(s)` | `cam: t => z.camAt(t - 1.5)` |
+| `model` | `src` (a .glb, `'@inline:...'`), `at, size:8, ry, turn:.6, rise:1.6, glow:false\|true\|['part'], shadow:true` (Polished level: `polished.md`) | `(s)` rises and turns in; `.part('name')` (null until loaded), `.root`, `.ready` | `size:9`: `p[7,1.5,13] l[0,-.5,-6]` |
 | `roadmap` | `stops:[{label, when}], length:24, wiggle:2.5` | **`(k)`: k = stops reached (not seconds)**, e.g. `e.slice(1).reduce((k, s) => k + clamp(s / 1.5), 0)` | `p[0,11,14] l[0,-4.5,-4]` |
 
 ## Engine helpers (deck.js)
 - `setInstance(mesh, i, x, y, z, scale, rx, ry, rz)`: scale can be a number or `[x, y, z]`.
 - `canvasTex(w, h, draw)`, `glowMaterial(colour, extra)`, `hex('#rrggbb')`, `ease`, `lerp`, `clamp`, `rnd()`.
 - `asset('@inline:path')` turns a packed path into a plain one when unbuilt.
+- `loadModel(src, { size, glow })`: the loader behind `Moves.model`, for when you want the bare Group.
+- `lightBeam({ length:26, radius:2.4, colour, opacity:.35 })`: soft searchlight beam from its origin along +x;
+  fade with `.material.uniforms.opacity.value`.
 - **Look (cinematic by default):** glow on bright things, vignette, flowing dust, a gentle camera drift.
   `Deck.start(..., { look: 'plain' })` or `?plain` switches it off; slow laptops step down on their own.
   - In your own 3D code, use `softBox(w, h, d)` or `roundedBox(w, h, d, r)` instead of `BoxGeometry` for softer

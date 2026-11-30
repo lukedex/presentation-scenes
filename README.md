@@ -8,6 +8,10 @@ video. It comes with dark and light themes plus brand colours, a library of reus
 `skills/presentation-scenes/examples/moves-gallery.html`), and screens that play a real recording or a made-up
 AI chat.
 
+Three levels of craft: **Quick** (the kit alone, about an hour), **Polished** (adds Blender models with the light
+baked in, made by a script with no Blender skills needed) and **Showpiece** (adds a film-like hero scene, such as
+`examples/hero-fog.html`). Blender is only needed on the machine that builds the deck.
+
 ## Install
 
 **Claude Code**

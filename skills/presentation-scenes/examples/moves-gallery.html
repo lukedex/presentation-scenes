@@ -266,12 +266,40 @@ const roadScene = {
   },
 };
 
+const modelScene = {
+  title: 'model (Blender)',
+  beats: [
+    { caption: 'Made in Blender, light baked in.', cam: t => { const d = Math.min(t, 10); return { p:[7 - d * .4, 1.5 + d * .1, 13 - d * .2], l:[0, -.5, -6] }; },
+      note: 'examples/models/lighthouse.py, baked and exported by blender/bake_export.py.' },
+    { caption: 'Parts can move: the lamp lights up.', cam: t => { const d = Math.min(t, 10); return { p:[-4 + d * .3, 2, 14], l:[-2, .5, -6] }; },
+      note: 'model.part("lamp") is the piece named part_lamp in the model script.' },
+  ],
+  build(group) {
+    floorGrid(group);
+    const m = Moves.model(group, { src: '@inline:models/lighthouse.glb', at: [0, FLOOR, -6], size: 9, glow: ['lamp'] });
+    // a beam of light from the lamp, sweeping round
+    const beam = lightBeam({ length: 30, radius: 3, colour: hex(Theme.warm) });
+    group.add(beam);
+    return ({ e }) => {
+      m.update(e[0] - .2);
+      const lamp = m.part('lamp'), on = ease(clamp(e[1] / 1.2));
+      beam.visible = on > 0 && !!lamp;
+      if (lamp) {
+        lamp.traverse(o => { if (o.material) o.material.color.setScalar(1 + on * .8); });
+        new THREE.Box3().setFromObject(lamp).getCenter(beam.position); group.worldToLocal(beam.position);
+        beam.rotation.y = Math.PI + .5 - .9 * ease(clamp(e[1] / 6));   // sweeps across the left, towards the viewer
+        beam.material.uniforms.opacity.value = .5 * on;
+      }
+    };
+  },
+};
+
 Deck.start([
   { title: 'Gallery', beats: [{ big: 'Moves gallery', small: 'One scene per move in moves.js', note: 'Click through to see each move.' }] },
   shatterScene, cardsScene, queueScene, lightsScene, dominoScene, towerScene, chatScene, videoScene,
   haystackScene, docsScene, conveyorScene, raceScene,
-  funnelScene, mazeScene, scalesScene, networkScene, hourglassScene, tideScene, zoomScene, roadScene,
-  { title: 'End', beats: [{ big: '{n} moves', count: { to: 25, delay: .4, dur: 1.5 }, small: 'Mix them; one metaphor per scene.', note: 'End.' }] },
+  funnelScene, mazeScene, scalesScene, networkScene, hourglassScene, tideScene, zoomScene, roadScene, modelScene,
+  { title: 'End', beats: [{ big: '{n} moves', count: { to: 26, delay: .4, dur: 1.5 }, small: 'Mix them; one metaphor per scene.', note: 'End.' }] },
 ], { title: 'Moves gallery', theme: new URLSearchParams(location.search).get('theme') || 'dark' });
 </script>
 </body>

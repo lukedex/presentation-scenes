@@ -16,6 +16,19 @@ A deck is one offline web page that replaces PowerPoint for talks meant to wow. 
 - `deck.js` (engine), `moves.js`, `vendor/three.min.js` (three.js r128, MIT): loaded by the deck; no need to read.
 - `build.py` / `build.ps1`: pack a deck into one file. `examples/moves-gallery.html`: one scene per move (build
   it to view it, like any deck).
+- `polished.md` (Blender models, `blender/bake_export.py`) and `showpiece.md` (hero scenes,
+  `examples/hero-fog.html`): read only at those levels.
+
+## Levels: how much craft goes in
+| Level | For | What's in it | Needs | Time to make |
+|---|---|---|---|---|
+| **Quick** (default) | Team updates, a quick wow | Kit moves and text scenes | Nothing | About 1 hour |
+| **Polished** | Important internal talks | Plus Blender models with baked light (`polished.md`) | Blender | Half a day |
+| **Showpiece** | Execs, big stages | Plus 1–2 hero scenes, shader-drawn or rendered (`showpiece.md`) | Blender | 1–2 days, rounds of feedback |
+
+Rule of thumb: a routine talk is Quick; a talk that must win something is Polished; the one talk this quarter
+people will remember is Showpiece. Never upgrade every scene: the extra craft goes on the moments that carry the
+argument.
 
 ## Rules
 - **Made-up numbers by default.** The footer always says "Illustrative numbers only.", even with a brand footer.
@@ -35,6 +48,8 @@ A deck is one offline web page that replaces PowerPoint for talks meant to wow. 
 - Rough length. Plan about 1 scene per 1.5–2 minutes, so 20 minutes is 10–12 scenes.
 - The room: dark (theme `'dark'`, the most wow) or bright (`'light'`). Branding wanted?
 - Do they have a screen recording of the real tool they may show?
+- The level: Quick, Polished or Showpiece (the table above, in one line each). Suggest one from the purpose.
+  For Polished or Showpiece, check Blender is installed (see `polished.md`).
 
 ## 1b. Branding (if wanted)
 Ask: "Give me the colours, logo and font, or point me at your website and I'll pull them from there." Copy
@@ -57,9 +72,10 @@ Ask: "Give me the colours, logo and font, or point me at your website and I'll p
 ## 2. Plan the talk, then get a yes
 Read `planning.md` and write its plan table: each scene's type (text or 3D), metaphor and move, one line per beat,
 and minutes. Get a yes before building. Use about 1 text scene per 1–2 3D scenes, and open and close on text.
+At Polished or Showpiece, mark the scenes that get a model or a hero scene, and say why each one earns it.
 
 ## 3. Build
-1. Read `moves-api.md`. Copy `template.html` to `presentations/src/<name>.html`, keeping its `<script src>` lines.
+1. Read `moves-api.md` (and `polished.md` / `showpiece.md` at those levels). Copy `template.html` to `presentations/src/<name>.html`, keeping its `<script src>` lines.
 2. Write the scenes and pass them to `Deck.start([...], { title, theme, brand })`:
    - **Text scene:** `{ title, beats:[{ big, small, note, count?, logo? }] }`. `big` is centre text and can use
      `<em>` for accent colour. `count:{ to, from?, dur?, delay?, fmt? }` counts up into `{n}`.
@@ -111,3 +127,4 @@ items with your recommendation. With no agents available, do a separate fresh pa
   Accent colours in text come out white in the video.
 - The storyboard prints with Ctrl+P. Untick "speaker notes" before handing it to the audience.
 - Before the talk: run it once on the actual laptop and projector, with the backup video on the same laptop.
+- Showpiece: also hand over the lite backup copy and the speed-test steps from `showpiece.md`.
