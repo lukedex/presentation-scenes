@@ -638,7 +638,8 @@ const Deck = (() => {
 
   function start(defs, opts = {}) {
     const f = opts.brand?.font;   // brand font file: load it before anything draws text
-    const ready = f?.src ? new FontFace(f.family, `url(${asset(f.src)})`).load().then(face => document.fonts.add(face))
+    // f.weight: a range like '200 700' for a variable font, so bold text uses the real bold instead of a fake one
+    const ready = f?.src ? new FontFace(f.family, `url(${asset(f.src)})`, f.weight ? { weight: f.weight } : {}).load().then(face => document.fonts.add(face))
       .catch(err => console.warn('Brand font did not load, using the default font.', err)) : Promise.resolve();
     ready.then(() => run(defs, opts));
   }

@@ -25,6 +25,7 @@ const BRAND = {
 
   // Font: only a font file you are allowed to use (e.g. a Google Font, or one your organisation licenses for this).
   // font: { family: 'Brand Sans', src: '@inline:../brand/BrandSans.woff2' },
+  // A variable font (one file, many weights) also takes weight: '200 700' (the range it covers).
 
   footer: 'Internal',   // "Illustrative numbers only." is added automatically unless Deck.start gets realNumbers: true
 };
