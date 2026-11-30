@@ -52,5 +52,7 @@ Read this instead of `moves.js`. Grep `function <name>` in moves.js only for a d
 - Use `rnd()` (repeatable), never `Math.random()`.
 - Camera functions `t => pose` must clamp `t` (e.g. `Math.min(t, 12)`), because finished beats are drawn at a
   very large `t`.
+- Beat options: `caption, note, cam, hold, plate` (`plate: true` puts a backing behind the caption over bright scenes,
+  for example a chat screen viewed close up).
 - Scene update: `({ t, now, e, beat, current, setCounter })`. `e[b]` is -1 before beat b, live seconds during it,
   and 1000 after it.

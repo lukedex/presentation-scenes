@@ -83,6 +83,7 @@ const Deck = (() => {
   #logo { position:fixed; display:none; z-index:4; opacity:.95; pointer-events:none; }
   #logo.top-left { top:4vh; left:5vw; } #logo.top-right { top:4vh; right:5vw; } #logo.bottom-right { bottom:3vh; right:5vw; }
   #logo.bottom-left { bottom:3vh; left:5vw; } #logo.none { display:none !important; }
+  #caption.plate { background:color-mix(in srgb, var(--bg) 85%, transparent); padding:.3em .55em; border-radius:10px; margin-left:-.55em; }
   #stage .slogo { display:none; height:clamp(48px,10vh,130px); margin:0 auto 3.5vh; }`;
 
   const COLOUR_KEYS = ['accent', 'warm', 'bar', 'ink', 'bg', 'dim', 'card', 'grid1', 'grid2', 'dust', 'alert'];
@@ -193,6 +194,7 @@ const Deck = (() => {
       if (tok !== fadeToken) return;
       const text = S.kind === 'text';
       $('caption').innerHTML = text ? '' : (B.caption || ''); $('caption').style.opacity = !text && B.caption ? 1 : 0;
+      $('caption').classList.toggle('plate', !!B.plate);
       if (text) { setStage(B, 0); $('stage').style.opacity = 1; }
     }, wait);
     [...$('progress').children].forEach((d, k) => d.classList.toggle('on', k === si));
@@ -301,12 +303,16 @@ const Deck = (() => {
       if (op < .02 || !el.innerText.trim()) continue;
       const cs = getComputedStyle(el), r = el.getBoundingClientRect(), fs = parseFloat(cs.fontSize);
       const lh = parseFloat(cs.lineHeight) || fs * 1.2, al = cs.textAlign;
+      if (el.classList.contains('plate')) {   // caption backing plate
+        ctx.globalAlpha = op * .85; ctx.fillStyle = Theme.bg; ctx.fillRect(r.left * k, r.top * k, r.width * k, r.height * k);
+      }
+      const pad = el.classList.contains('plate') ? parseFloat(cs.paddingLeft) : 0, padT = el.classList.contains('plate') ? parseFloat(cs.paddingTop) : 0;
       ctx.globalAlpha = op; ctx.fillStyle = cs.color; ctx.textBaseline = 'top';
       ctx.font = `${cs.fontWeight} ${fs * k}px ${cs.fontFamily}`;
       ctx.textAlign = al === 'right' || al === 'end' ? 'right' : al === 'center' ? 'center' : 'left';
       const x = ctx.textAlign === 'right' ? r.right : ctx.textAlign === 'center' ? (r.left + r.right) / 2 : r.left;
       ctx.shadowColor = Theme.dark ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.9)'; ctx.shadowBlur = 14 * k;
-      el.innerText.split('\n').forEach((ln, j) => ctx.fillText(ln, x * k, (r.top + j * lh + (lh - fs) / 2) * k));
+      el.innerText.split('\n').forEach((ln, j) => ctx.fillText(ln, (x + pad) * k, (r.top + padT + j * lh + (lh - fs) / 2) * k));
       ctx.shadowBlur = 0;
     }
   }
@@ -321,6 +327,7 @@ const Deck = (() => {
     cur = i; camFrom = null; fadeToken++; beatStart = performance.now() - 1e5;
     const text = S.kind === 'text';
     $('caption').innerHTML = text ? '' : (B.caption || ''); $('caption').style.opacity = !text && B.caption ? 1 : 0;
+    $('caption').classList.toggle('plate', !!B.plate);
     if (text) setStage(B, 1e5); $('stage').style.opacity = text ? 1 : 0;
     await new Promise(r => setTimeout(r, 0));   // a timer, not a frame: still runs in a background tab
     step(performance.now());
@@ -339,7 +346,7 @@ const Deck = (() => {
     if (top / (c.width * 2) > .08) out.push('something touches the top edge (cut off?)');
     const Li = luminance(Theme.ink);
     [['caption', 'caption'], ['counter', 'counter']].forEach(([id, name]) => {
-      const el = $(id); if (parseFloat(el.style.opacity) < .5 || !el.innerText.trim()) return;
+      const el = $(id); if (parseFloat(el.style.opacity) < .5 || !el.innerText.trim() || el.classList.contains('plate')) return;
       const r = el.getBoundingClientRect(), x0 = Math.max(0, Math.floor(r.left * k)), y0 = Math.max(0, Math.floor(r.top * k));
       const w = Math.max(1, Math.min(c.width - x0, Math.ceil(r.width * k))), h = Math.max(1, Math.min(c.height - y0, Math.ceil(r.height * k)));
       const a = x.getImageData(x0, y0, w, h).data; let bad = 0;
