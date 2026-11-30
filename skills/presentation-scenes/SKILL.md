@@ -1,66 +1,73 @@
 ---
 name: presentation-scenes
-description: Build a click-through 3D presentation scene (one offline web page) with one visual metaphor per point and notes per beat. Use for an animated or 3D slide for a talk.
+description: Build a whole talk as a click-through 3D deck (one offline web page) - visual metaphors, animated beats, camera flights between scenes. Use for a presentation meant to wow.
 ---
 
 # Presentation scenes
 
-One scene = one point, made physical, in 3–5 clicks. It sits inside a normal deck; it does not replace one.
-Everything here is in this skill's folder (`${CLAUDE_SKILL_DIR}` in Claude Code): `template.html` (engine + worked example), `build.py` (packs three.js
-in), `vendor/three.min.js` (three.js r128, MIT).
+A deck is one offline web page that replaces PowerPoint for talks meant to wow. The deck is a run of scenes in one
+3D world, and the camera flies from one to the next. Each scene makes one point in 1–5 clicks ("beats").
+Files in this skill's folder (`${CLAUDE_SKILL_DIR}` in Claude Code): `deck.js` (engine), `template.html`
+(example deck), `build.py` (packs it into one file), `vendor/three.min.js` (three.js r128, MIT).
 
 ## Rules
-- **Made-up numbers by default.** Use illustrative figures and show "Illustrative numbers only." on the page.
-  Use real figures only if the user says their data policy allows it. Never paste customer or personal data.
-  Round, plausible, and the sums must add up (check them).
+- **Made-up numbers by default.** Show "Illustrative numbers only." (the engine does this; change it with
+  `{ foot }`). Use real figures only if the user says their data policy allows it. Never show customer or
+  personal data. Round, plausible numbers that add up (check the sums).
 - **Short.** No filler in captions, notes or replies. UK English unless the user writes otherwise.
 - Don't put people's or company names in web searches.
-- Save scenes in a `presentations/` folder in the current project, unless the user names another place.
+- Save decks in `presentations/` in the current project (sources in `presentations/src/`), unless the user
+  names another place.
 
-## 1. Ask first (two questions, one go)
-- **What it's for:** winning people over, a board update, training, or something else.
-- **The point:** the one thing the audience should believe afterwards, and who they are.
-Skip anything the user has already said.
+## 1. Ask (one go)
+- What the talk is for and who is in the room.
+- The one thing they should believe or do afterwards (the ask).
+- Rough length. Plan about 1 scene per 1.5–2 minutes, so a 20-minute talk is 10–12 scenes.
 
-## 2. Find the metaphor
-Before building, write a 3–5 line beat plan: for each beat, one caption line, one thing that moves and, if useful,
-one counter. Show it and get a yes.
-- **One physical thing per point.** Turn the abstract into an object: requests as cards, a backlog as a tower,
-  capacity as a layer, adoption as lights on a floor, risk as something tipping.
-- **Make the size visible.** One block = one hour, one card = one question. Let the pile grow while a counter
-  runs. The audience should feel the number before they read it.
-- **Tension, then release.** Problem (it bounces off), cost (it piles up), turn (the new thing arrives), payoff
-  (scale). The last beat pulls the camera back.
+## 2. Plan the talk, then get a yes
+Write a scene list: title, type (text or 3D), and one line per beat. Show it before building.
+- **Arc:** hook → the problem people feel → what it costs → the turn (the new thing) → proof → the ask → close.
+- **Mix the scene types.** Heavy 3D scenes land harder with quiet text scenes between them. A good ratio is
+  about 1 text scene to 1–2 3D scenes. Open and close on text.
+- **One physical metaphor per 3D scene.** Turn the abstract into an object: questions as cards, a backlog as a
+  tower, capacity as a layer, adoption as lights on a floor, risk as something tipping, time as a stack of
+  blocks.
+- **Make sizes visible.** One block = one hour, one card = one question. Let the pile grow while a counter runs.
 - **Captions are one line, a claim not a label.** "Every new question joins a queue", not "Queue".
-- **Notes carry the detail.** 2–3 spoken sentences per beat, with the numbers spelt out.
-- Optional opener: a dull default slide that shatters into the scene. Use it only if the user wants it.
+- **Notes carry the detail:** 2–3 spoken sentences per beat, with the numbers spelt out.
 
 ## 3. Build
-1. Copy `template.html` to `presentations/src/<name>.html`.
-2. Leave the ENGINE block alone. Replace the SCENE block: `BEATS` (caption, note, `cam` pose per beat) and
-   `buildScene()`, which adds objects and returns `update({ t, now, beat, e })`.
-   - `e[b]` = seconds into beat b: -1 before it, live during it, 1000 after it. Drive every animation from `e`,
-     never from stored state. Going back (←) and skipping then just work.
-   - Use `InstancedMesh` + `setInstance()` for anything numerous (hundreds of cards or blocks).
-   - Text on objects: `canvasTex(w, h, draw)`. Captions and counters stay in HTML.
-   - `cam` is `{p:[x,y,z], l:[x,y,z]}`, or a function of seconds for a slow drift on the opening beat.
-   - 4–8 s of motion per beat, then rest. Camera moves take 2.4 s.
-3. Make it work offline as one file (about 600 KB):
+1. Copy `template.html` to `presentations/src/<name>.html`. Keep its two `<script src>` lines.
+2. Write the deck as a list passed to `Deck.start([...], { title })`:
+   - **Text scene:** `{ title, beats:[{ big, small, note, count? }] }`. `big` is large centre text and can hold
+     `<em>` for accent colour. `count:{ to, from?, dur?, delay?, fmt? }` counts up into `{n}` in `big`.
+   - **3D scene:** `{ title, beats:[{ caption, note, cam, hold? }], build(group) { ...; return update } }`.
+     Add every object to `group` (the scene's own origin). `cam` is `{ p:[x,y,z], l:[x,y,z] }` relative to
+     the scene, or `t => pose` for a slow drift.
+   - `update({ t, now, e, beat, current, setCounter })`: `e[b]` = seconds into beat b of this scene (-1 before,
+     live during, 1000 after). Drive every animation from `e`, never from stored state. Then going back and
+     skipping just work, and the scene looks finished as the camera leaves.
+   - Helpers: `setInstance(mesh, i, x, y, z, scale, rx, ry, rz)` for InstancedMesh (use it for anything
+     numerous), `canvasTex(w, h, draw)` for text or charts on objects, `ease`, `lerp`, `clamp`, `rnd`.
+   - `hold` = seconds that beat stays up in the recorded backup video (default 8 for 3D, 5 for text).
+3. Pack it into one offline file (about 600 KB):
    `python "${CLAUDE_SKILL_DIR}/build.py" presentations/src/<name>.html presentations/<name>.html`
-   (Outside Claude Code, use the path of this skill's folder instead of `${CLAUDE_SKILL_DIR}`.)
-   **No Python?** Copy `vendor/three.min.js` next to the page instead. The page loads it from there as it is.
+   (Outside Claude Code, use this skill folder's path.) **No Python?** Copy `deck.js` and `vendor/three.min.js`
+   next to the source page and open that.
 
-## 4. Check it
-- Serve the folder (`python -m http.server 8000 --directory presentations`) and open the page in whatever
-  browser tool you have. Some previewers refuse files over 512 KB opened directly, so use the server.
-- Use a 1280x720 viewport. For each beat, call `go(n)` in the page's console, wait until the motion ends, then
-  take a screenshot. Check that captions don't cover the key object, the top of tall things isn't cut off,
-  counters are readable and the console has no errors.
-- Fix the framing with `cam` poses. Moving the look point left pushes the scene right, away from the
-  bottom-left caption.
-- No browser tool? Ask the user to open the file and click through it.
+## 4. Check every scene
+- Serve the folder (`python -m http.server 8000 --directory presentations`) and open the page in a browser
+  tool. Some previewers refuse files over 512 KB opened directly.
+- Use a 1280x720 viewport. For each beat, run `Deck.go(n)`, wait until the motion ends (flights take 3.4 s),
+  then take a screenshot. Check that captions don't cover the key object, the top of tall things isn't cut
+  off, counters are readable and the console has no errors.
+- Fix framing with `cam`. Moving the look point left pushes the scene right, away from the bottom-left caption.
+- No browser tool? Ask the user to click through it.
 
 ## 5. Hand over
-Give the file path and the keys: click/→ next, ← back, N notes, F full screen, B black screen. Suggest two ways
-to use it in a talk: Alt+Tab to the browser mid-deck, or record it (Win+Alt+R on Windows) and put the video in
-PowerPoint. The video is safer on locked-down laptops.
+- Keys: click/→/PageDown next, ← back, O overview (jump to any scene), N notes on screen, F full screen,
+  B black screen, R record backup, Esc stop recording or close.
+- **Backup video:** press R in full screen. The deck plays itself and saves an MP4 (WebM on older browsers).
+  Keep the window visible while it records; it takes about the length of the deck. Accent colours in text come
+  out white in the video.
+- Before the talk: open it on the actual laptop and projector once. Keep the backup video on the same laptop.

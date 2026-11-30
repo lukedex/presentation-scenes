@@ -1,8 +1,10 @@
 # presentation-scenes
 
-A Claude skill for building click-through 3D presentation scenes: one physical metaphor per point, short animated
-beats, numbers you can see the size of, and a caption and speaker notes for each beat. Each scene is a single
-offline web page built with three.js. Use one or two inside a normal deck.
+A Claude skill for building a whole talk as a click-through 3D deck, made to replace PowerPoint when you want to
+wow the room. Scenes live in one 3D world and the camera flies between them. Each scene makes one point with a
+physical metaphor, short animated beats and numbers you can see the size of. Quiet text scenes give pacing. Every
+beat has speaker notes. The whole deck is one offline web page (three.js), and it can record itself as a backup
+video.
 
 ## Install
 
@@ -23,11 +25,11 @@ To update later, run `claude plugin update presentation-scenes@presentation-scen
 **Anything else that reads SKILL.md files:** clone the repo and point the tool at `skills/presentation-scenes`.
 
 ## Use
-Ask for "a presentation scene about …". Claude asks what the talk is for and what the point is, proposes the
-beats, builds the page and checks it.
+Ask for "a presentation deck about …". Claude asks who it's for, what the ask is and how long you have. It
+proposes the scene list, builds the deck and checks every scene.
 
-Presenting: click or → for next, ← back, N speaker notes, F full screen, B black screen. To put it in PowerPoint,
-record the screen and insert the video.
+Presenting: click or → for next, ← back, O overview, N notes, F full screen, B black screen. Press R to record a
+backup MP4 of the whole deck playing itself.
 
 ## Licence
 Skill: MIT (see `LICENSE`). Includes three.js r128 (MIT, see `skills/presentation-scenes/vendor/`).
