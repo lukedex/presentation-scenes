@@ -22,7 +22,8 @@ Add a total. Aim for 1.5–2 minutes per scene including talking, so 20 minutes 
 6. The turn: the new thing arrives (3D, sweepLayer, shatter).
 7. What changes: the pile drains, the time comes back (3D, pile drain + sparks).
 8. Scale: what happens when everyone has it (3D, lights or dominoes).
-9. Proof: one real example or a demo recording, if allowed (3D panel or text).
+9. Proof: the tool answering a real question, using `video` (a recording you're allowed to show) or
+   `chatScreen` (made up). Push the camera in on the answer. This is usually the biggest wow moment.
 10. The ask: small, specific, dated (text with numbers).
 11. Close: one line, then stop (text).
 
@@ -50,6 +51,7 @@ Pick the object first, then the move. One metaphor per scene, and don't reuse on
 | Breaking from the old way | a familiar slide or dashboard shatters | shatter |
 | Cost of delay | a pile that keeps growing while a clock runs | pile + counter |
 | Accuracy or error | lights where a few turn red, or cards that miss | lights / throwCards (adapt colour) |
+| "It's real, and it's this easy" | the tool answering a question on a screen | video (real recording) or chatScreen |
 
 If nothing fits, invent an object with a size you can see, and build it from boxes, planes and instancing.
 

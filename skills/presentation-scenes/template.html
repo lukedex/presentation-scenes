@@ -31,9 +31,9 @@ function hoursScene() {
         note: 'Roll it out to 24 teams. Each column is a team. 2,880 hours is about six people\'s working quarter.' },
     ],
     build(group) {
-      const grid = new THREE.GridHelper(120, 120, 0x2a3557, 0x1a2240); grid.position.y = FLOOR; group.add(grid);
+      Moves.floor(group, { y: FLOOR });
       const blocks = new THREE.InstancedMesh(new THREE.BoxGeometry(S*.95, S*.95, S*.95),
-                       new THREE.MeshStandardMaterial({ color:0xffc861, roughness:.5 }), PER_TEAM * TEAMS);
+                       new THREE.MeshStandardMaterial({ color:hex(Theme.warm), roughness:.5 }), PER_TEAM * TEAMS);
       group.add(blocks);
       const spot = (k, i) => {   // team 0 front and centre, the rest in a grid behind; each team a 4x4 column
         const tx = k ? ((k-1) % 6 - 2.5) * 5 : 0, tz = k ? -Math.floor((k-1) / 6) * 5 : 4;
@@ -63,7 +63,7 @@ Deck.start([
     { big: '{n} hours', count: { to: 2880 }, small: 'a quarter, from one small change', note: 'Say the number once and stop.' },
     { big: 'Start with <em>one team</em>.', small: 'A six-week pilot.', note: 'The ask. Keep it this small.' },
   ] },
-], { title: 'Hours handed back' });
+], { title: 'Hours handed back', theme: 'dark' });   // 'light' for bright rooms, or { base:'dark', accent:'#hex', warm:'#hex' }
 </script>
 </body>
 </html>

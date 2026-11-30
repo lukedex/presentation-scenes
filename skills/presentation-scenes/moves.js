@@ -12,7 +12,11 @@
    Moves.sweepLayer   a glowing layer sweeps across the floor, with an optional label
    Moves.lights       lights pop up across an area, faster and faster (adoption, usage, reach)
    Moves.dominoes     each domino 1.5x bigger than the last; compounding growth
-   Moves.barsToTower  a bar chart where one bar keeps growing far past the others */
+   Moves.barsToTower  a bar chart where one bar keeps growing far past the others
+   Moves.floor        the grid floor, in the theme's colours
+   Moves.video        a screen playing a real recording (file kept next to the deck), in step with the beats
+   Moves.chatScreen   a made-up AI chat: question types in, it thinks, answer + chart + query appear
+   Colours default to the deck theme (Theme.accent, Theme.warm, ...). Pass your own to override. */
 
 const Moves = (() => {
   const v = () => new THREE.Vector3();
@@ -73,7 +77,7 @@ const Moves = (() => {
   }
 
   function throwCards(group, { texts, targetZ = -7.7, floor = -4.5, spreadX = 5, yRange = [-2, 2.5], fromZ = 11, gap = .8, fly = 1.5,
-                               size = [2, .75], colour = '#fffdf6', stripe = '#e8a33d' } = {}) {
+                               size = [2, .75], colour = '#fffdf6', stripe = Theme.warm } = {}) {
     const cards = texts.map((q, i) => {
       const tex = canvasTex(640, 240, (g, w, h) => {
         g.fillStyle = colour; g.fillRect(0, 0, w, h); g.fillStyle = stripe; g.fillRect(0, 0, 14, h);
@@ -102,7 +106,7 @@ const Moves = (() => {
     } };
   }
 
-  function pile(group, { count, at = [0, 0, 0], item = [2, .045, .75], colour = 0xf3ead6, cols = 1, rows = 1, grow = 6, steps = 0,
+  function pile(group, { count, at = [0, 0, 0], item = [2, .045, .75], colour = hex(Theme.card), cols = 1, rows = 1, grow = 6, steps = 0,
                          drop = 3, drain = 4, jitter = null } = {}) {
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(item[0] * .97, item[1] * .97, item[2] * .97),
       new THREE.MeshStandardMaterial({ color: colour, roughness: .7 }), count);
@@ -136,10 +140,10 @@ const Moves = (() => {
     } };
   }
 
-  function sparks(group, { count = 300, from = [0, 0, 0], fromSpread = 3, to = [0, 3, 10], toSpread = 6, colour = 0x9ffff0,
+  function sparks(group, { count = 300, from = [0, 0, 0], fromSpread = 3, to = [0, 3, 10], toSpread = 6, colour = hex(Theme.accent),
                            dur = 4, life = 1.6, arc = 2, size = .12 } = {}) {
     const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(size, 10, 8),
-      new THREE.MeshBasicMaterial({ color: colour, blending: THREE.AdditiveBlending, transparent: true }), count);
+      glowMaterial(colour), count);
     group.add(mesh);
     const P = Array.from({ length: count }, () => ({
       a: [from[0] + (rnd() - .5) * fromSpread, from[1], from[2] + (rnd() - .5) * fromSpread],
@@ -156,17 +160,17 @@ const Moves = (() => {
     } };
   }
 
-  function sweepLayer(group, { w = 70, d = 46, y = -4.5, z = -8, colour = 0x3fe0c5, dur = 1.4, label = null, labelAt = [-12, y + 1.4, -6] } = {}) {
-    const mat = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: .18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  function sweepLayer(group, { w = 70, d = 46, y = -4.5, z = -8, colour = hex(Theme.accent), dur = 1.4, label = null, labelAt = [-12, y + 1.4, -6] } = {}) {
+    const mat = glowMaterial(colour, { opacity: Theme.dark ? .18 : .22, side: THREE.DoubleSide });
     const layer = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); layer.rotation.x = -Math.PI / 2; group.add(layer);
-    const edge = new THREE.Mesh(new THREE.PlaneGeometry(.25, d), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(.25, d), glowMaterial(Theme.dark ? 0xffffff : colour));
     edge.rotation.x = -Math.PI / 2; group.add(edge);
     let tag = null;
     if (label) {
       const hex = '#' + new THREE.Color(colour).getHexString();
       tag = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.5), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(1200, 200, g => {
         g.fillStyle = hex; g.font = '700 92px Segoe UI, Arial'; g.fillText(label.title || '', 10, 110);
-        g.fillStyle = '#e6eef5'; g.font = '40px Segoe UI, Arial'; g.fillText(label.sub || '', 10, 180);
+        g.fillStyle = Theme.dark ? '#e6eef5' : Theme.ink; g.font = '40px Segoe UI, Arial'; g.fillText(label.sub || '', 10, 180);
       }) }));
       tag.rotation.set(-.35, .35, 0); tag.scale.setScalar(1.4); tag.position.set(...labelAt); group.add(tag);
     }
@@ -179,9 +183,9 @@ const Moves = (() => {
     } };
   }
 
-  function lights(group, { count = 1300, w = 64, d = 42, at = [0, -4.5, -8], colour = 0xffc861, dur = 5, size = .22 } = {}) {
+  function lights(group, { count = 1300, w = 64, d = 42, at = [0, -4.5, -8], colour = hex(Theme.warm), dur = 5, size = .22 } = {}) {
     const mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(size, 14),
-      new THREE.MeshBasicMaterial({ color: colour, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }), count);
+      glowMaterial(colour), count);
     group.add(mesh);
     const L = Array.from({ length: count }, (_, i) => ({ x: at[0] + (rnd() - .5) * w, z: at[2] + (rnd() - .5) * d, t: Math.pow(i / count, .7) * dur, p: rnd() * 6.28 }));
     return { update(s, now = performance.now()) {
@@ -196,7 +200,7 @@ const Moves = (() => {
     } };
   }
 
-  function dominoes(group, { count = 12, ratio = 1.5, first = .4, at = [0, -4.5, 0], colour = 0xf4f1ea } = {}) {
+  function dominoes(group, { count = 12, ratio = 1.5, first = .4, at = [0, -4.5, 0], colour = Theme.dark ? 0xf4f1ea : hex(Theme.card) } = {}) {
     const mat = new THREE.MeshStandardMaterial({ color: colour, roughness: .5 });
     const D = []; let x = at[0], t0 = 0;
     for (let i = 0; i < count; i++) {
@@ -227,14 +231,14 @@ const Moves = (() => {
   }
 
   function barsToTower(group, { values = [.4, .55, .5, .7, .65, .8], max = 4, hero = null, heroTo = 40, at = [0, -4.5, 0],
-                                barW = 1, gap = .5, colour = 0x118dff, heroColour = 0xffc861, grow = 1.2, rise = 3.5 } = {}) {
+                                barW = 1, gap = .5, colour = hex(Theme.bar), heroColour = hex(Theme.warm), grow = 1.2, rise = 3.5 } = {}) {
     const hi = hero ?? values.length - 1, bars = [];
     const width = values.length * barW + (values.length - 1) * gap;
     values.forEach((val, i) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(barW, 1, barW), new THREE.MeshStandardMaterial({ color: i === hi ? heroColour : colour, roughness: .5 }));
       m.position.set(at[0] - width / 2 + barW / 2 + i * (barW + gap), at[1], at[2]); group.add(m); bars.push({ m, val });
     });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(width + 2, .04, barW + 1), new THREE.MeshBasicMaterial({ color: 0x9aa3b8 }));
+    const base = new THREE.Mesh(new THREE.BoxGeometry(width + 2, .04, barW + 1), new THREE.MeshBasicMaterial({ color: hex(Theme.dim) }));
     base.position.set(at[0], at[1], at[2]); group.add(base);
     return { update(sGrow, sHero = -1) {
       let top = 0;
@@ -248,5 +252,107 @@ const Moves = (() => {
     } };
   }
 
-  return { panel, dashboard, shatter, throwCards, pile, sparks, sweepLayer, lights, dominoes, barsToTower };
+  function floor(group, { y = -4.5, size = 120 } = {}) {
+    const g = new THREE.GridHelper(size, size, hex(Theme.grid1), hex(Theme.grid2)); g.position.y = y; group.add(g); return g;
+  }
+
+  // A screen playing a real recording (MP4/WebM kept next to the deck file). Plays from the start when its beat
+  // begins, keeps in step when you skip or go back, and holds the last frame at the end.
+  // If the file is missing it shows a placeholder instead of breaking the deck.
+  function video(group, { src, w = 12.8, h = 7.2, at = [0, 0, -6], ry = 0, rx = 0, sound = false, start = 0, bezel = true } = {}) {
+    const el = document.createElement('video');
+    el.muted = !sound; el.playsInline = true; el.preload = 'auto';
+    const tex = new THREE.VideoTexture(el), mat = new THREE.MeshBasicMaterial({ map: tex });
+    const holder = new THREE.Group(); holder.position.set(...at); holder.rotation.set(rx, ry, 0); group.add(holder);
+    if (bezel) {
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(w + .5, h + .5), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: .4 }));
+      b.position.z = -.02; holder.add(b);
+    }
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); holder.add(screen);
+    let failed = false;
+    const fail = () => {
+      failed = true;
+      mat.map = canvasTex(1280, 720, (g, W, H) => {
+        g.fillStyle = '#1d2029'; g.fillRect(0, 0, W, H); g.fillStyle = '#9aa3b8'; g.textAlign = 'center';
+        g.font = '600 46px Segoe UI, Arial'; g.fillText('Recording goes here', W / 2, H / 2 - 20);
+        g.font = '32px Segoe UI, Arial'; g.fillText(`Put "${src}" next to the deck file`, W / 2, H / 2 + 40);
+      });
+      mat.needsUpdate = true;
+    };
+    el.addEventListener('error', fail);
+    const setSrc = s => { failed = false; src = s; mat.map = tex; mat.needsUpdate = true; el.src = s; };
+    setSrc(src);
+    return { el, holder, setSrc, update(s) {
+      if (failed || !el.duration) return;
+      if (s < 0) { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - start) > .05) el.currentTime = start; return; }
+      const want = start + s, end = el.duration - .05;
+      if (want >= end) { if (!el.paused) el.pause(); if (el.currentTime < end - .2) el.currentTime = end; return; }
+      if (Math.abs(el.currentTime - want) > .6) el.currentTime = want;
+      if (el.paused) el.play().catch(() => { el.muted = true; el.play().catch(() => {}); });
+    } };
+  }
+
+  // A made-up AI chat screen: a question types in, it thinks, the answer writes itself, then a chart (and the
+  // query it ran) appear. For showing an AI tool without real data or a real recording. All content is yours.
+  function chatScreen(group, { question, answer, title = 'Ask your data', working = null, chart = null,
+                                w = 12.8, h = 8, at = [0, 0, -6], ry = 0, type = 22, think = 1.6, write = 70 } = {}) {
+    const W = 1600, H = Math.round(W * h / w), c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.anisotropy = 8;
+    const holder = new THREE.Group(); holder.position.set(...at); holder.rotation.y = ry; group.add(holder);
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(w + .4, h + .4), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: .4 }));
+    b.position.z = -.02; holder.add(b);
+    holder.add(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex })));
+    const wrap = (text, x, y, maxW, lh) => {
+      let line = '';
+      text.split(' ').forEach(wd => { if (g.measureText(line + wd).width > maxW && line) { g.fillText(line.trim(), x, y); y += lh; line = ''; } line += wd + ' '; });
+      if (line.trim()) g.fillText(line.trim(), x, y);
+      return y + lh;
+    };
+    const tQ = question.length / type, tA = answer.length / write;
+    let last = '';
+    function draw(qn, dots, an, ck, wk) {
+      g.fillStyle = '#f7f7f8'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#1f2430'; g.fillRect(0, 0, W, 86);
+      g.fillStyle = Theme.accent; g.beginPath(); g.arc(52, 43, 14, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.font = '600 36px Segoe UI, Arial'; g.fillText(title, 84, 56);
+      // question bubble (right)
+      g.font = '34px Segoe UI, Arial';
+      const q = question.slice(0, qn) + (qn < question.length ? '▍' : '');
+      const qw = Math.min(W * .62, g.measureText(question).width + 60), qx = W - 50 - qw;
+      g.fillStyle = '#dfe9ff'; g.beginPath(); g.roundRect ? g.roundRect(qx, 120, qw, 110, 24) : g.rect(qx, 120, qw, 110); g.fill();
+      g.fillStyle = '#1b2232'; wrap(q, qx + 30, 186, qw - 60, 44);
+      let y = 290;
+      if (dots >= 0) { g.fillStyle = '#7a8394'; g.font = 'italic 32px Segoe UI, Arial'; g.fillText('Thinking' + '.'.repeat(dots), 60, y + 30); }
+      if (an > 0) {
+        g.fillStyle = '#1b2232'; g.font = '34px Segoe UI, Arial';
+        y = wrap(answer.slice(0, an), 60, y + 30, W - 140, 46);
+        if (working && wk > 0) {
+          g.globalAlpha = wk; g.fillStyle = '#eceef2'; g.fillRect(60, y, W - 120, 64);
+          g.fillStyle = '#5f6878'; g.font = '24px Consolas, monospace'; g.fillText(working.slice(0, 110), 80, y + 41); g.globalAlpha = 1;
+          y += 90;
+        }
+        if (chart && ck > 0) {
+          const top = y + 10, base = H - 60, bw = (W - 200) / chart.values.length;
+          g.fillStyle = '#5f6878'; g.font = '26px Segoe UI, Arial';
+          chart.values.forEach((v, i) => {
+            const hh = (base - top - 40) * v * ck, x = 80 + i * bw;
+            g.fillStyle = i === (chart.highlight ?? -1) ? Theme.warm : '#2463eb'; g.fillRect(x, base - hh, bw * .62, hh);
+            g.fillStyle = '#5f6878'; g.fillText(chart.labels?.[i] ?? '', x, base + 34);
+          });
+        }
+      }
+      tex.needsUpdate = true;
+    }
+    draw(0, -1, 0, 0, 0);
+    return { holder, end: tQ + .3 + think + tA + 1.6, update(s) {
+      const qn = Math.floor(clamp(s * type, 0, question.length));
+      const t2 = s - tQ - .3, dots = t2 > 0 && t2 < think ? Math.floor(t2 * 3) % 4 : -1;
+      const t3 = t2 - think, an = t3 > 0 ? Math.floor(clamp(t3 * write, 0, answer.length)) : 0;
+      const wk = clamp((t3 - tA) / .5), ck = ease((t3 - tA - .4) / 1.2);
+      const key = [qn, dots, an, Math.round(wk * 10), Math.round(ck * 40)].join('|');
+      if (key !== last) { last = key; draw(qn, dots, an, ck, wk); }
+    } };
+  }
+
+  return { panel, dashboard, shatter, throwCards, pile, sparks, sweepLayer, lights, dominoes, barsToTower, floor, video, chatScreen };
 })();

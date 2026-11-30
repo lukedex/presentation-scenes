@@ -4,7 +4,9 @@ A Claude skill for building a whole talk as a click-through 3D deck, made to rep
 wow the room. Scenes live in one 3D world and the camera flies between them. Each scene makes one point with a
 physical metaphor, short animated beats and numbers you can see the size of. Quiet text scenes give pacing. Every
 beat has speaker notes. The whole deck is one offline web page (three.js), and it can record itself as a backup
-video.
+video. It comes with dark and light themes plus brand colours, a library of reusable animations (see
+`skills/presentation-scenes/examples/moves-gallery.html`), and screens that play a real recording or a made-up
+AI chat.
 
 ## Install
 

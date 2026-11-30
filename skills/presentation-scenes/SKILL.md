@@ -19,6 +19,8 @@ Files in this skill's folder (`${CLAUDE_SKILL_DIR}` in Claude Code):
   `{ foot }`). Use real figures only if the user says their data policy allows it. Never show customer or
   personal data. Round, plausible numbers that add up (check the sums).
 - **Short.** No filler in captions, notes or replies. UK English unless the user writes otherwise.
+- **Screen recordings** (`Moves.video`): only recordings the user is allowed to show, with no customer or
+  personal data on screen. If in doubt, use `Moves.chatScreen` (a made-up AI chat) instead.
 - Don't put people's or company names in web searches.
 - Save decks in `presentations/` in the current project (sources in `presentations/src/`), unless the user
   names another place.
@@ -27,6 +29,8 @@ Files in this skill's folder (`${CLAUDE_SKILL_DIR}` in Claude Code):
 - What the talk is for and who is in the room.
 - The one thing they should believe or do afterwards (the ask).
 - Rough length. Plan about 1 scene per 1.5–2 minutes, so a 20-minute talk is 10–12 scenes.
+- The room: dark (theme `'dark'`, the most wow) or bright (`'light'`). Ask for brand colours if they want them.
+- Whether they have a screen recording of the real tool they can show (see Rules).
 
 ## 2. Plan the talk, then get a yes
 Read `planning.md`. Then write the plan table: each scene's type (text or 3D), metaphor and move, one line per
@@ -54,6 +58,12 @@ beat, and minutes. Show it and get a yes before building.
    - Helpers: `setInstance(mesh, i, x, y, z, scale, rx, ry, rz)` for InstancedMesh (use it for anything
      numerous), `canvasTex(w, h, draw)` for text or charts on objects, `ease`, `lerp`, `clamp`, `rnd`.
    - `hold` = seconds that beat stays up in the recorded backup video (default 8 for 3D, 5 for text).
+   - **Theme:** `Deck.start(..., { theme: 'dark' | 'light' | { base:'light', accent:'#hex', warm:'#hex', bar:'#hex', font:'...' } })`.
+     Moves pick up theme colours by default. In your own 3D code, use `hex(Theme.accent)` etc. and
+     `glowMaterial(colour)` for glowing things, so the deck works in both themes.
+   - **Showing the real tool:** `Moves.video({ src:'demo.mp4' })` plays a recording on a screen in the scene, in
+     step with the beat. Keep the video file next to the deck and move them together; it is not packed in.
+     `Moves.chatScreen({ question, answer, working, chart })` fakes an AI chat answering, with no real data.
 3. Pack it into one offline file (about 600 KB):
    `python "${CLAUDE_SKILL_DIR}/build.py" presentations/src/<name>.html presentations/<name>.html`
    (Outside Claude Code, use this skill folder's path.) **No Python?** Copy `deck.js`, `moves.js` and

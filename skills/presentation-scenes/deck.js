@@ -1,5 +1,7 @@
 /* Deck engine for presentation-scenes. Needs three.js r128 loaded first.
-   A page defines its scenes and calls Deck.start([...scenes], { title }). See template.html.
+   A page defines its scenes and calls Deck.start([...scenes], { title, theme, foot }). See template.html.
+   theme: 'dark' (default), 'light', or { base:'light', accent:'#hex', warm:'#hex', ... } (fields in THEMES below).
+   Scene code can read Theme.* (e.g. hex(Theme.accent)) and use glowMaterial(colour) for glowing things.
    Keys: →/space/PageDown next · ← back · O overview · N notes · B black · F full screen
          R record a backup video (plays the whole deck by itself) · Esc close / stop recording · Home start */
 
@@ -21,19 +23,32 @@ function setInstance(mesh, i, x, y, z, scale = 1, rx = 0, ry = 0, rz = 0) {   //
   _dummy.updateMatrix(); mesh.setMatrixAt(i, _dummy.matrix);
 }
 
+// ---------- Themes: pick one in Deck.start(..., { theme }) ----------
+// 'dark' (dark rooms, most wow), 'light' (bright meeting rooms), or { base:'dark'|'light', accent:'#hex', ... } for brand colours.
+const THEMES = {
+  dark:  { dark: true,  bg:'#0b1020', ink:'#f4f1ea', dim:'#9aa3b8', accent:'#3fe0c5', warm:'#ffc861', bar:'#118dff', card:'#f3ead6',
+           grid1:'#2a3557', grid2:'#1a2240', dust:'#6f7fb0', ambient:.55, font:'"Segoe UI", system-ui, sans-serif' },
+  light: { dark: false, bg:'#f4f2ed', ink:'#1b2232', dim:'#5f6878', accent:'#0e9a86', warm:'#e07b00', bar:'#2463eb', card:'#e6dfcf',
+           grid1:'#c3c9d4', grid2:'#dde1e8', dust:'#a7b0c0', ambient:.8, font:'"Segoe UI", system-ui, sans-serif' },
+};
+let Theme = THEMES.dark;
+const hex = c => new THREE.Color(c).getHex();
+// Glowing material: adds light on dark themes, plain colour on light ones (adding light to white shows nothing)
+const glowMaterial = (colour, extra = {}) => new THREE.MeshBasicMaterial({ color: colour, transparent: true, depthWrite: false,
+  blending: Theme.dark ? THREE.AdditiveBlending : THREE.NormalBlending, ...extra });
+
 const Deck = (() => {
-  const SPACING = 160;            // distance between scenes; the camera flies between them
+  const SPACING = 160;           // distance between scenes; the camera flies between them
   const MOVE = 2.4, FLY = 3.4;    // seconds for a camera move inside a scene / between scenes
   let renderer, world, camera, scenes, flat, cur = 0, beatStart = 0, camFrom = null, curCam = null, fromScene = 0;
   let rec = null, fadeToken = 0;
   const $ = id => document.getElementById(id);
 
   const CSS = `
-  :root { --bg:#0b1020; --ink:#f4f1ea; --dim:#9aa3b8; --accent:#3fe0c5; --warm:#ffc861; }
-  html,body { margin:0; height:100%; background:var(--bg); overflow:hidden; font-family:"Segoe UI",system-ui,sans-serif; color:var(--ink); }
+  html,body { margin:0; height:100%; background:var(--bg); overflow:hidden; font-family:var(--font); color:var(--ink); }
   canvas { display:block; }
-  #caption { position:fixed; left:5vw; bottom:9vh; max-width:62vw; font-size:clamp(20px,2.7vw,40px); font-weight:600; line-height:1.15; opacity:0; transition:opacity .8s; text-shadow:0 2px 20px rgba(0,0,0,.6); }
-  #counter { position:fixed; right:5vw; top:7vh; text-align:right; opacity:0; transition:opacity .6s; text-shadow:0 2px 18px #000, 0 0 6px #000; }
+  #caption { position:fixed; left:5vw; bottom:9vh; max-width:62vw; font-size:clamp(20px,2.7vw,40px); font-weight:600; line-height:1.15; opacity:0; transition:opacity .8s; text-shadow:var(--shadow); }
+  #counter { position:fixed; right:5vw; top:7vh; text-align:right; opacity:0; transition:opacity .6s; text-shadow:var(--shadow); }
   #counter .lab { font-size:clamp(12px,1.2vw,17px); color:var(--dim); text-transform:uppercase; letter-spacing:.12em; text-align:right; }
   #counter .num { font-size:clamp(30px,4.6vw,68px); font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }
   #stage { position:fixed; left:8vw; right:8vw; top:50%; transform:translateY(-50%); text-align:center; opacity:0; transition:opacity .45s; pointer-events:none; }
@@ -42,18 +57,27 @@ const Deck = (() => {
   #stage em, #caption em, #counter em { font-style:normal; color:var(--accent); }
   #foot { position:fixed; left:5vw; bottom:3.5vh; font-size:13px; color:var(--dim); }
   #progress { position:fixed; right:5vw; bottom:3.5vh; display:flex; gap:8px; }
-  #progress span { width:8px; height:8px; border-radius:50%; background:#ffffff33; }
+  #progress span { width:8px; height:8px; border-radius:50%; background:var(--ink); opacity:.2; }
+  #progress span.on { opacity:1; }
   #progress span.on { background:var(--ink); }
   #notes { position:fixed; left:0; right:0; bottom:0; background:#000000e6; color:#fff; padding:18px 5vw 22px; font-size:18px; line-height:1.45; display:none; z-index:5; }
   #hint { position:fixed; top:14px; left:50%; transform:translateX(-50%); font-size:12px; color:#555; background:#ffffffcc; padding:4px 10px; border-radius:12px; transition:opacity 1s; white-space:nowrap; z-index:6; }
   #black { position:fixed; inset:0; background:#000; display:none; z-index:9; }
   #rec { position:fixed; top:14px; right:14px; background:#c0392b; color:#fff; font-size:12px; padding:4px 10px; border-radius:12px; display:none; z-index:10; }
-  #overview { position:fixed; inset:0; background:#0b1020f2; display:none; z-index:8; padding:6vh 6vw; box-sizing:border-box; overflow:auto; }
+  #overview { position:fixed; inset:0; background:var(--bg); display:none; z-index:8; padding:6vh 6vw; box-sizing:border-box; overflow:auto; }
   #overview h2 { margin:0 0 3vh; font-weight:600; color:var(--dim); font-size:16px; text-transform:uppercase; letter-spacing:.12em; }
   #overview .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:16px; }
-  #overview button { text-align:left; background:#ffffff0d; border:1px solid #ffffff22; color:var(--ink); padding:18px; border-radius:10px; font:inherit; cursor:pointer; }
+  #overview button { text-align:left; background:transparent; border:1px solid var(--dim); color:var(--ink); padding:18px; border-radius:10px; font:inherit; cursor:pointer; }
   #overview button:hover, #overview button.on { border-color:var(--accent); }
   #overview b { display:block; font-size:13px; color:var(--dim); font-weight:500; margin-bottom:6px; }`;
+
+  function applyTheme(t) {
+    const base = THEMES[(typeof t === 'object' ? t.base : t) || 'dark'] || THEMES.dark;
+    Theme = { ...base, ...(typeof t === 'object' ? t : {}) };
+    Theme.shadow = Theme.dark ? '0 2px 20px rgba(0,0,0,.6)' : '0 1px 14px rgba(255,255,255,.95)';
+    const r = document.documentElement.style;
+    ['bg', 'ink', 'dim', 'accent', 'warm', 'font', 'shadow'].forEach(k => r.setProperty('--' + k, Theme[k]));
+  }
 
   function injectUI() {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -72,7 +96,7 @@ const Deck = (() => {
     const n = 1800, pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { pos[i*3] = (rnd() - .5) * 90; pos[i*3+1] = (rnd() - .5) * 44; pos[i*3+2] = -45 + rnd() * 60; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(g, new THREE.PointsMaterial({ color:0x8fa3d9, size:2.2, sizeAttenuation:false, transparent:true, opacity:.7 }));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ color:hex(Theme.dust), size:2.2, sizeAttenuation:false, transparent:true, opacity:.8 }));
     group.add(pts);
     return ({ now }) => { pts.rotation.y = now * .00002; pts.position.y = Math.sin(now * .0002) * .4; };
   }
@@ -83,10 +107,10 @@ const Deck = (() => {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     document.body.prepend(renderer.domElement);
     world = new THREE.Scene();
-    world.background = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0b1020');
+    world.background = new THREE.Color(Theme.bg);
     world.fog = new THREE.Fog(world.background, 45, 120);
     camera = new THREE.PerspectiveCamera(40, 16/9, 0.1, 400);
-    world.add(new THREE.AmbientLight(0xffffff, .55));
+    world.add(new THREE.AmbientLight(0xffffff, Theme.ambient));
     const sun = new THREE.DirectionalLight(0xffffff, .8); sun.position.set(6, 12, 10); world.add(sun);
     scenes = defs.map((d, i) => {
       const group = new THREE.Group(); const at = d.at || [i * SPACING, 0, 0];
@@ -99,7 +123,7 @@ const Deck = (() => {
       const len = (scenes.length - 1) * SPACING + 200, n = Math.min(12000, 40 * len), pos = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { pos[i*3] = -100 + rnd() * len; pos[i*3+1] = -30 + rnd() * 80; pos[i*3+2] = -80 + rnd() * 130; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      world.add(new THREE.Points(g, new THREE.PointsMaterial({ color:0x6f7fb0, size:1.6, sizeAttenuation:false, transparent:true, opacity:.5 })));
+      world.add(new THREE.Points(g, new THREE.PointsMaterial({ color:hex(Theme.dust), size:1.6, sizeAttenuation:false, transparent:true, opacity:.5 })));
     }
     flat = []; scenes.forEach((S, si) => S.beats.forEach((B, bi) => flat.push({ si, bi })));
     $('foot').textContent = opts.foot ?? 'Illustrative numbers only.';
@@ -227,7 +251,7 @@ const Deck = (() => {
       ctx.font = `${cs.fontWeight} ${fs * k}px ${cs.fontFamily}`;
       ctx.textAlign = al === 'right' || al === 'end' ? 'right' : al === 'center' ? 'center' : 'left';
       const x = ctx.textAlign === 'right' ? r.right : ctx.textAlign === 'center' ? (r.left + r.right) / 2 : r.left;
-      ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 14 * k;
+      ctx.shadowColor = Theme.dark ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.9)'; ctx.shadowBlur = 14 * k;
       el.innerText.split('\n').forEach((ln, j) => ctx.fillText(ln, x * k, (r.top + j * lh + (lh - fs) / 2) * k));
       ctx.shadowBlur = 0;
     }
@@ -251,7 +275,7 @@ const Deck = (() => {
   }
 
   function start(defs, opts = {}) {
-    injectUI(); setup(defs, opts);
+    applyTheme(opts.theme); injectUI(); setup(defs, opts);
     addEventListener('resize', resize); resize();
     addEventListener('keydown', keys);
     renderer.domElement.addEventListener('click', () => go(cur + 1));

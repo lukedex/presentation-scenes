@@ -12,7 +12,7 @@
 <script>
 /* One scene per move, as a working reference. Numbers are made up. */
 const FLOOR = -4.5;
-const floorGrid = group => { const g = new THREE.GridHelper(120, 120, 0x2a3557, 0x1a2240); g.position.y = FLOOR; group.add(g); };
+const floorGrid = group => Moves.floor(group, { y: FLOOR });
 
 const shatterScene = {
   title: 'shatter',
@@ -95,11 +95,37 @@ const towerScene = {
   },
 };
 
+const chatScene = {
+  title: 'chatScreen',
+  beats: [
+    { caption: 'Moves.chatScreen: ask in plain English…', cam: { p:[0,.5,15], l:[0,0,-6] }, hold: 12, note: 'A made-up chat: the question types in, it thinks, then answers.' },
+    { caption: '…and see the answer, the chart and the query.', cam: { p:[-3,.2,9], l:[0,-.6,-6] }, note: 'Push in on the result.' },
+  ],
+  build(group) {
+    const chat = Moves.chatScreen(group, {
+      question: 'Which regions had the biggest rise in new cases last week?',
+      answer: 'The North rose most, up 18% on the week before, mostly from two large accounts. The South was flat.',
+      working: 'SELECT region, SUM(new_cases) FROM weekly_cases WHERE week >= ... GROUP BY region',
+      chart: { values: [.9, .55, .5, .42, .3], labels: ['North', 'Midlands', 'South', 'East', 'West'], highlight: 0 },
+    });
+    return ({ e }) => chat.update(e[0] - .8);
+  },
+};
+
+const videoScene = {
+  title: 'video',
+  beats: [{ caption: 'Moves.video: a real screen recording, in the scene.', cam: { p:[6,1,14], l:[0,0,-6] }, note: 'Put demo.mp4 next to the deck file. Without it, a placeholder shows.' }],
+  build(group) {
+    window.galleryVideo = Moves.video(group, { src: 'demo.mp4', ry: -.25 });
+    return ({ e }) => galleryVideo.update(e[0] - .5);
+  },
+};
+
 Deck.start([
   { title: 'Gallery', beats: [{ big: 'Moves gallery', small: 'One scene per move in moves.js', note: 'Click through to see each move.' }] },
-  shatterScene, cardsScene, queueScene, lightsScene, dominoScene, towerScene,
-  { title: 'End', beats: [{ big: '{n} moves', count: { to: 9, delay: .4, dur: 1.5 }, small: 'Mix them; one metaphor per scene.', note: 'End.' }] },
-], { title: 'Moves gallery' });
+  shatterScene, cardsScene, queueScene, lightsScene, dominoScene, towerScene, chatScene, videoScene,
+  { title: 'End', beats: [{ big: '{n} moves', count: { to: 13, delay: .4, dur: 1.5 }, small: 'Mix them; one metaphor per scene.', note: 'End.' }] },
+], { title: 'Moves gallery', theme: new URLSearchParams(location.search).get('theme') || 'dark' });
 </script>
 </body>
 </html>
