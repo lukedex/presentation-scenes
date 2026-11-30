@@ -1,0 +1,7 @@
+{
+  "name": "presentation-scenes",
+  "description": "Build click-through 3D presentation scenes: one visual metaphor per point, animated beats, speaker notes.",
+  "author": { "name": "lukedex" },
+  "license": "MIT",
+  "keywords": ["presentation", "slides", "three.js", "storytelling"]
+}

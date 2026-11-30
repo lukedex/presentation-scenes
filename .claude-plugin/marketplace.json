@@ -1,0 +1,11 @@
+{
+  "name": "presentation-scenes",
+  "owner": { "name": "lukedex" },
+  "plugins": [
+    {
+      "name": "presentation-scenes",
+      "source": "./",
+      "description": "Build click-through 3D presentation scenes: one visual metaphor per point, animated beats, speaker notes."
+    }
+  ]
+}
