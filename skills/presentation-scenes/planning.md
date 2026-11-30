@@ -51,6 +51,10 @@ Pick the object first, then the move. One metaphor per scene, and don't reuse on
 | Breaking from the old way | a familiar slide or dashboard shatters | shatter |
 | Cost of delay | a pile that keeps growing while a clock runs | pile + counter |
 | Accuracy or error | lights where a few turn red, or cards that miss | lights / throwCards (adapt colour) |
+| Finding the few that matter (fraud, anomalies, risk) | thousands of grey dots, a scan, a few go red | haystack |
+| Reading at scale, summarising | a pile of pages becomes one summary page | docStack |
+| Automation removes a bottleneck | a belt jammed at a manual check, then flowing | conveyor |
+| Before vs after, speed | two lanes, same job, very different times | race |
 | "It's real, and it's this easy" | the tool answering a question on a screen | video (real recording) or chatScreen |
 
 If nothing fits, invent an object with a size you can see, and build it from boxes, planes and instancing.

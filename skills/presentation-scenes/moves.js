@@ -16,6 +16,10 @@
    Moves.floor        the grid floor, in the theme's colours
    Moves.video        a screen playing a real recording (file kept next to the deck), in step with the beats
    Moves.chatScreen   a made-up AI chat: question types in, it thinks, answer + chart + query appear
+   Moves.haystack     thousands of grey dots; a scan finds the few red ones (fraud, anomalies, risk)
+   Moves.docStack     a pile of pages flies up and becomes one summary page (summarising, reading at scale)
+   Moves.conveyor     a slow manual station jams a belt; automate it and the queue clears (automation)
+   Moves.race         lanes doing the same job at different speeds (before vs after)
    Colours default to the deck theme (Theme.accent, Theme.warm, ...). Pass your own to override. */
 
 const Moves = (() => {
@@ -354,5 +358,152 @@ const Moves = (() => {
     } };
   }
 
-  return { panel, dashboard, shatter, throwCards, pile, sparks, sweepLayer, lights, dominoes, barsToTower, floor, video, chatScreen };
+  // Thousands of grey dots; a scan line passes and the few that matter turn red and send up a beam.
+  function haystack(group, { count = 5000, needles = 12, w = 44, d = 28, at = [0, -4.5, -8], size = .16, scan = 4,
+                             colour = hex(Theme.dim), needleColour = 0xff4d4d } = {}) {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshBasicMaterial({ color: 0xffffff }), count);
+    group.add(mesh);
+    const P = Array.from({ length: count }, () => ({ x: at[0] + (rnd() - .5) * w, z: at[2] + (rnd() - .5) * d }));
+    const N = new Set(); while (N.size < Math.min(needles, count)) N.add(Math.floor(rnd() * count));
+    const NL = [...N], base = new THREE.Color(colour), red = new THREE.Color(needleColour);
+    P.forEach((_, i) => mesh.setColorAt(i, base));
+    const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .07, 1, 8), glowMaterial(needleColour), NL.length);
+    group.add(beams);
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(d, 3), glowMaterial(hex(Theme.accent), { opacity: .45, side: THREE.DoubleSide }));
+    line.rotation.y = Math.PI / 2; group.add(line);
+    const foundAt = x => (x - (at[0] - w / 2)) / w * scan;
+    return { update(sAppear, sScan = -1) {
+      const sx = at[0] - w / 2 + w * clamp(sScan / scan);
+      let found = 0;
+      P.forEach((p, i) => {
+        const a = clamp((sAppear - Math.hypot(p.x - at[0], p.z - at[2]) / (w / 2) * 1.2) / .3), hit = N.has(i) && sScan > foundAt(p.x);
+        setInstance(mesh, i, p.x, at[1] + size / 2 + (hit ? .25 : 0), p.z, a * (hit ? 3 : 1));
+      });
+      NL.forEach((i, j) => {
+        const p = P[i], k = clamp((sScan - foundAt(p.x)) / .5), hit = sScan > foundAt(p.x);
+        if (hit) found++;
+        mesh.setColorAt(i, hit ? red : base);
+        setInstance(beams, j, p.x, at[1] + 2.5 * k, p.z, [1, Math.max(5 * k, .001), 1]);
+      });
+      mesh.instanceMatrix.needsUpdate = beams.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+      line.visible = sScan > 0 && sScan < scan + .2; line.position.set(sx, at[1] + 1.5, at[2]);
+      return found;
+    } };
+  }
+
+  // A pile of pages grows, then the pages fly up and become one summary page.
+  function docStack(group, { pages = 200, at = [0, -4.5, -4], page = [2.1, .02, 2.97], grow = 3, fly = 2.5,
+                             title = 'Summary', lines = ['Three things that matter', 'One risk to watch', 'What we recommend'],
+                             colour = 0xfbfbf7 } = {}) {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(...page), new THREE.MeshStandardMaterial({ color: colour, roughness: .9 }), pages);
+    group.add(mesh);
+    const top = at[1] + pages * page[1], target = [at[0], top + 3.4, at[2]];
+    const sum = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 5.94), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: canvasTex(840, 1188, (g, W, H) => {
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); g.fillStyle = Theme.accent; g.fillRect(0, 0, W, 18);
+      g.fillStyle = '#1b2232'; g.font = '700 64px Segoe UI, Arial'; g.fillText(title, 60, 140);
+      g.font = '40px Segoe UI, Arial'; let y = 250;
+      lines.forEach(l => {
+        g.fillStyle = Theme.accent; g.beginPath(); g.arc(76, y - 13, 9, 0, 7); g.fill(); g.fillStyle = '#1b2232';
+        let line = '';
+        l.split(' ').forEach(wd => { if (g.measureText(line + wd).width > 640 && line) { g.fillText(line.trim(), 104, y); y += 52; line = ''; } line += wd + ' '; });
+        g.fillText(line.trim(), 104, y); y += 86;
+      });
+      g.fillStyle = '#c9ced8'; for (let k = 0; k < 6; k++) g.fillRect(60, H - 380 + k * 52, 720 - (k % 3) * 120, 14);
+    }) }));
+    sum.position.set(...target); group.add(sum);
+    return { update(sGrow, sSum = -1) {
+      let left = 0;
+      for (let j = 0; j < pages; j++) {
+        const dt = sGrow - j / pages * grow, here = dt > 0, f = clamp(dt / .25), ry = Math.sin(j * 4.1) * .08;
+        const y = at[1] + page[1] / 2 + j * page[1] + (1 - f) * 1.5;
+        const a = clamp((sSum - (pages - 1 - j) / pages * fly) / .6), e = ease(a);
+        if (here && a < 1) left++;
+        setInstance(mesh, j, lerp(at[0], target[0], e), lerp(y, target[1], e), lerp(at[2], target[2], e), here && a < 1 ? 1 - .9 * e : 0, 0, ry + e * 3);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      const k = ease((sSum - fly + .1) / .9);
+      sum.visible = k > 0; sum.scale.setScalar(Math.max(k, .001)); sum.position.y = target[1] + Math.sin(performance.now() / 900) * .05;
+      return left;
+    } };
+  }
+
+  // Items run along a belt; a slow manual station makes a queue. Fix it (second time value) and the queue clears.
+  function conveyor(group, { items = 60, at = [0, -4.5, -4], length = 36, station = 4, speed = 4, gap = .55, slow = 1.6, fast = .2,
+                             size = .8, labels = ['MANUAL CHECK', 'AUTOMATED'], colour = hex(Theme.warm) } = {}) {
+    const x0 = at[0] - length / 2, xEnd = at[0] + length / 2, sx = at[0] + station, sp = size * 1.25, y = at[1] + .3;
+    const stripes = canvasTex(256, 32, (g, W, H) => { g.fillStyle = '#2a2e38'; g.fillRect(0, 0, W, H); g.fillStyle = '#3a3f4b'; for (let k = 0; k < 4; k++) g.fillRect(k * 64, 0, 24, H); });
+    stripes.wrapS = THREE.RepeatWrapping; stripes.repeat.set(length / 4, 1);
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(length, .3, size * 1.8), [0, 0, new THREE.MeshStandardMaterial({ map: stripes }), 0, 0, 0]
+      .map(m => m || new THREE.MeshStandardMaterial({ color: 0x2a2e38 })));
+    belt.position.set(at[0], at[1] + .15, at[2]); group.add(belt);
+    const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshStandardMaterial({ color: colour, roughness: .5 }), items);
+    group.add(boxes);
+    const postMat = new THREE.MeshStandardMaterial({ color: hex(Theme.dim) }), arch = new THREE.Group();
+    [[-1, 1.6], [1, 1.6]].forEach(([s, hh]) => { const p = new THREE.Mesh(new THREE.BoxGeometry(.25, 3.2, .25), postMat); p.position.set(0, hh, s * size * 1.3); arch.add(p); });
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(.4, .3, size * 2.9), postMat); topBar.position.set(0, 3.3, 0); arch.add(topBar);
+    arch.position.set(sx, at[1], at[2]); group.add(arch);
+    const tags = labels.map((txt, k) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(4, .8), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTex(800, 160, g => {
+        g.fillStyle = k ? Theme.accent : '#e05656'; g.fillRect(0, 0, 800, 160); g.fillStyle = '#fff'; g.font = '700 84px Segoe UI, Arial'; g.textAlign = 'center'; g.fillText(txt, 400, 112);
+      }) }));
+      m.position.set(sx, at[1] + 4.1, at[2]); group.add(m); return m;
+    });
+    return { update(sJam, sFix = -1) {
+      const T = sFix > 0 ? sJam - sFix : Infinity, rel = [];
+      let prev = -Infinity;
+      for (let i = 0; i < items; i++) {
+        const arrive = i * gap + (sx - x0) / speed;
+        const r = i === 0 ? arrive : Math.max(arrive, prev + (prev + slow < T ? slow : fast));
+        rel.push(r); prev = r;
+      }
+      let waiting = 0, through = 0;
+      for (let i = 0; i < items; i++) {
+        const started = sJam >= i * gap, free = x0 + speed * (sJam - i * gap);
+        let x;
+        if (sJam < rel[i]) {
+          let rank = 0; for (let j = 0; j < i; j++) if (rel[j] > sJam) rank++;
+          const stop = sx - sp * (rank + .5);
+          x = Math.min(free, stop); if (started && free >= stop) waiting++;
+        } else { x = sx + speed * (sJam - rel[i]); through++; }
+        setInstance(boxes, i, x, y + size / 2, at[2], started && x < xEnd ? 1 : 0, 0, Math.sin(i * 3.7) * .2);
+      }
+      boxes.instanceMatrix.needsUpdate = true;
+      stripes.offset.x = -(Math.max(sJam, 0) * speed / 4) % 1;
+      const fixed = sFix > 0;
+      tags[0].visible = !fixed; tags[1].visible = fixed; postMat.color.set(fixed ? Theme.accent : Theme.dim);
+      return { waiting, through };
+    } };
+  }
+
+  // Two (or more) lanes doing the same job; each runner takes its own time. A time stamp appears at the finish.
+  function race(group, { lanes = [{ label: 'Today', time: '3 days', dur: 9 }, { label: 'With AI', time: '20 sec', dur: 1.2 }],
+                         length = 20, at = [0, -4.5, -2], gapZ = 3.6 } = {}) {
+    const x0 = at[0] - length / 2, cols = [hex(Theme.dim), hex(Theme.accent)];
+    const label = (txt, align, col) => new THREE.Mesh(new THREE.PlaneGeometry(5, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false,
+      map: canvasTex(1000, 200, g => { g.fillStyle = col; g.font = '700 120px Segoe UI, Arial'; g.textAlign = align; g.fillText(txt, align === 'right' ? 990 : 10, 145); }) }));
+    const L = lanes.map((ln, i) => {
+      const z = at[2] + (i - (lanes.length - 1) / 2) * gapZ, col = ln.colour ?? cols[i % 2];
+      const track = new THREE.Mesh(new THREE.BoxGeometry(length, .08, 1.6), new THREE.MeshStandardMaterial({ color: hex(Theme.grid1) }));
+      track.position.set(at[0], at[1] + .04, z); group.add(track);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(.15, .1, 1.7), new THREE.MeshBasicMaterial({ color: hex(Theme.ink) }));
+      fin.position.set(x0 + length, at[1] + .1, z); group.add(fin);
+      const trail = new THREE.Mesh(new THREE.BoxGeometry(1, .1, .5), glowMaterial(col, { opacity: .6 })); group.add(trail);
+      const runner = new THREE.Mesh(new THREE.BoxGeometry(.9, .9, .9), new THREE.MeshStandardMaterial({ color: col, roughness: .4 })); group.add(runner);
+      const name = label(ln.label, 'right', Theme.ink); name.position.set(x0 - 2.9, at[1] + .7, z); group.add(name);
+      const stamp = label(ln.time, 'left', '#' + new THREE.Color(col).getHexString()); stamp.position.set(x0 + length + 3.2, at[1] + .7, z); group.add(stamp);
+      return { ...ln, z, trail, runner, stamp };
+    });
+    return { update(s) {
+      return L.map(R => {
+        const k = clamp(s / R.dur), x = x0 + (length - .7) * k, done = s >= R.dur;
+        R.runner.position.set(x, at[1] + .55, R.z); R.runner.visible = s > 0;
+        R.trail.scale.x = Math.max(length * k, .001); R.trail.position.set(x0 + length * k / 2, at[1] + .1, R.z); R.trail.visible = s > 0;
+        const p = clamp((s - R.dur) / .3); R.stamp.visible = done; R.stamp.scale.setScalar(Math.max(.001, p < 1 ? 1.3 - .3 * p : 1));
+        return done;
+      });
+    } };
+  }
+
+  return { panel, dashboard, shatter, throwCards, pile, sparks, sweepLayer, lights, dominoes, barsToTower, floor, video, chatScreen,
+           haystack, docStack, conveyor, race };
 })();

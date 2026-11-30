@@ -121,10 +121,60 @@ const videoScene = {
   },
 };
 
+const haystackScene = {
+  title: 'haystack',
+  beats: [
+    { caption: '5,000 transactions. Which ones are wrong?', cam: { p:[0,22,24], l:[0,FLOOR,-8] }, note: 'Each dot is one transaction (made up).' },
+    { caption: 'Every one checked. Twelve flagged.', cam: { p:[8,16,20], l:[0,FLOOR,-8] }, note: 'The scan passes; the needles light up.' },
+  ],
+  build(group) {
+    floorGrid(group);
+    const h = Moves.haystack(group, { count: 5000, needles: 12 });
+    return ({ e, beat, setCounter }) => { const f = h.update(e[0] - .3, e[1] - .8); if (beat === 1) setCounter('Flagged', f); };
+  },
+};
+
+const docsScene = {
+  title: 'docStack',
+  beats: [
+    { caption: '200 pages of reports.', cam: { p:[5,3,13], l:[0,-2,-4] }, note: 'The pile builds.' },
+    { caption: 'One page that says what matters.', cam: { p:[2.5,3.5,12], l:[0,2.6,-4] }, note: 'The pages fly up and become one summary.' },
+  ],
+  build(group) {
+    floorGrid(group);
+    const d = Moves.docStack(group, { title: 'Weekly summary', lines: ['Sales up 4%, driven by the North', 'One supplier late twice', 'Recommend: review stock levels'] });
+    return ({ e, beat, setCounter }) => { const left = d.update(e[0] - .3, e[1] - .6); if (beat === 0) setCounter('Pages', left); };
+  },
+};
+
+const conveyorScene = {
+  title: 'conveyor',
+  beats: [
+    { caption: 'One manual step holds up the line.', cam: { p:[-2,7,17], l:[1,-3,-4] }, hold: 12, note: 'Items arrive faster than the manual check can clear them.' },
+    { caption: 'Automate it, and the queue clears.', cam: { p:[-2,7,17], l:[1,-3,-4] }, note: 'Same line, the check now takes a moment.' },
+  ],
+  build(group) {
+    floorGrid(group);
+    const c = Moves.conveyor(group, {});
+    return ({ e, beat, setCounter }) => { const r = c.update(e[0], e[1]); if (beat >= 0) setCounter('Waiting', r.waiting); };
+  },
+};
+
+const raceScene = {
+  title: 'race',
+  beats: [{ caption: 'Same question, two ways.', cam: { p:[0,10,21], l:[0,-4.5,-2] }, hold: 11, note: 'Today it takes three days; with the new tool, twenty seconds.' }],
+  build(group) {
+    floorGrid(group);
+    const r = Moves.race(group, {});
+    return ({ e }) => r.update(e[0] - .8);
+  },
+};
+
 Deck.start([
   { title: 'Gallery', beats: [{ big: 'Moves gallery', small: 'One scene per move in moves.js', note: 'Click through to see each move.' }] },
   shatterScene, cardsScene, queueScene, lightsScene, dominoScene, towerScene, chatScene, videoScene,
-  { title: 'End', beats: [{ big: '{n} moves', count: { to: 13, delay: .4, dur: 1.5 }, small: 'Mix them; one metaphor per scene.', note: 'End.' }] },
+  haystackScene, docsScene, conveyorScene, raceScene,
+  { title: 'End', beats: [{ big: '{n} moves', count: { to: 17, delay: .4, dur: 1.5 }, small: 'Mix them; one metaphor per scene.', note: 'End.' }] },
 ], { title: 'Moves gallery', theme: new URLSearchParams(location.search).get('theme') || 'dark' });
 </script>
 </body>
