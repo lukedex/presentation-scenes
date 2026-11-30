@@ -223,6 +223,7 @@ const Deck = (() => {
   // ---------- Frame ----------
   let looping = true;
   function frame(now) {
+    if (!looping) return;   // a frame queued before the storyboard took over the page
     step(now);
     // Weak laptop? If frames average over 22 ms after start-up, render at 1x sharpness instead of 2x.
     if (perf.n < 150 && maxRatio > 1) {
