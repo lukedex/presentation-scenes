@@ -263,16 +263,21 @@ const Deck = (() => {
   const CSS = `
   html,body { margin:0; height:100%; background:var(--bg); overflow:hidden; font-family:var(--font); color:var(--ink); }
   canvas { display:block; }
-  #caption { position:fixed; left:5vw; bottom:9vh; max-width:62vw; font-size:clamp(20px,2.7vw,40px); font-weight:600; line-height:1.15; opacity:0; transition:opacity .8s; text-shadow:var(--shadow); }
-  #counter { position:fixed; right:5vw; top:7vh; text-align:right; opacity:0; transition:opacity .6s; text-shadow:var(--shadow); }
-  #counter .lab { font-size:clamp(12px,1.2vw,17px); color:var(--dim); text-transform:uppercase; letter-spacing:.12em; text-align:right; }
-  #counter .num { font-size:clamp(30px,4.6vw,68px); font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }
-  #stage { position:fixed; left:8vw; right:8vw; top:50%; transform:translateY(-50%); text-align:center; opacity:0; transition:opacity .45s; pointer-events:none; }
-  #stage .big { font-size:clamp(34px,6vw,96px); font-weight:700; line-height:1.05; letter-spacing:-.02em; text-align:center; font-variant-numeric:tabular-nums; }
-  #stage .small { margin-top:2.2vh; font-size:clamp(16px,1.9vw,28px); color:var(--dim); text-align:center; }
+  /* The slide keeps a fixed 16:9 shape on any screen; spare space shows the background (letterbox).
+     transform makes the fixed-position text inside it sit relative to the frame, not the window. */
+  #frame { position:fixed; left:50%; top:50%; width:min(100vw, 177.78vh); height:min(56.25vw, 100vh);
+    transform:translate(-50%,-50%); container-type:size; overflow:hidden; }
+  #frame.fill { width:100vw; height:100vh; }
+  #caption { position:fixed; left:5cqw; bottom:9cqh; max-width:62cqw; font-size:clamp(20px,2.7cqw,40px); font-weight:600; line-height:1.15; opacity:0; transition:opacity .8s; text-shadow:var(--shadow); }
+  #counter { position:fixed; right:5cqw; top:7cqh; text-align:right; opacity:0; transition:opacity .6s; text-shadow:var(--shadow); }
+  #counter .lab { font-size:clamp(12px,1.2cqw,17px); color:var(--dim); text-transform:uppercase; letter-spacing:.12em; text-align:right; }
+  #counter .num { font-size:clamp(30px,4.6cqw,68px); font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }
+  #stage { position:fixed; left:8cqw; right:8cqw; top:50%; transform:translateY(-50%); text-align:center; opacity:0; transition:opacity .45s; pointer-events:none; }
+  #stage .big { font-size:clamp(34px,6cqw,96px); font-weight:700; line-height:1.05; letter-spacing:-.02em; text-align:center; font-variant-numeric:tabular-nums; }
+  #stage .small { margin-top:2.2cqh; font-size:clamp(16px,1.9cqw,28px); color:var(--dim); text-align:center; }
   #stage em, #caption em, #counter em { font-style:normal; color:var(--accent); }
-  #foot { position:fixed; left:5vw; bottom:3.5vh; font-size:13px; color:var(--dim); }
-  #progress { position:fixed; right:5vw; bottom:3.5vh; display:flex; gap:8px; }
+  #foot { position:fixed; left:5cqw; bottom:3.5cqh; font-size:13px; color:var(--dim); }
+  #progress { position:fixed; right:5cqw; bottom:3.5cqh; display:flex; gap:8px; }
   #progress span { width:8px; height:8px; border-radius:50%; background:var(--ink); opacity:.2; }
   #progress span.on { opacity:1; }
   #progress span.on { background:var(--ink); }
@@ -287,10 +292,10 @@ const Deck = (() => {
   #overview button:hover, #overview button.on { border-color:var(--accent); }
   #overview b { display:block; font-size:13px; color:var(--dim); font-weight:500; margin-bottom:6px; }
   #logo { position:fixed; display:none; z-index:4; opacity:.95; pointer-events:none; }
-  #logo.top-left { top:4vh; left:5vw; } #logo.top-right { top:4vh; right:5vw; } #logo.bottom-right { bottom:3vh; right:5vw; }
-  #logo.bottom-left { bottom:3vh; left:5vw; } #logo.none { display:none !important; }
+  #logo.top-left { top:4cqh; left:5cqw; } #logo.top-right { top:4cqh; right:5cqw; } #logo.bottom-right { bottom:3cqh; right:5cqw; }
+  #logo.bottom-left { bottom:3cqh; left:5cqw; } #logo.none { display:none !important; }
   #caption.plate { background:color-mix(in srgb, var(--bg) 85%, transparent); padding:.3em .55em; border-radius:10px; margin-left:-.55em; }
-  #stage .slogo { display:none; height:clamp(48px,10vh,130px); margin:0 auto 3.5vh; }`;
+  #stage .slogo { display:none; height:clamp(48px,10cqh,130px); margin:0 auto 3.5cqh; }`;
 
   const COLOUR_KEYS = ['accent', 'warm', 'bar', 'ink', 'bg', 'dim', 'card', 'grid1', 'grid2', 'dust', 'alert'];
   function applyTheme(t, brand) {
@@ -309,11 +314,13 @@ const Deck = (() => {
   function injectUI() {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     document.body.insertAdjacentHTML('beforeend', `
+      <div id="frame">
       <div id="caption"></div>
       <div id="counter"><div class="lab"></div><div class="num"></div></div>
       <div id="stage"><img class="slogo" alt=""><div class="big"></div><div class="small"></div></div>
       <img id="logo" alt="">
-      <div id="foot"></div><div id="progress"></div><div id="notes"></div>
+      <div id="foot"></div><div id="progress"></div>
+      </div><div id="notes"></div>
       <div id="hint">Click or → next · ← back · O overview · N notes · F full screen · B black · Shift+R record backup · Shift+S storyboard</div>
       <div id="black"></div><div id="rec">● Recording, keep this window visible · Esc to stop</div>
       <div id="overview"><h2>Scenes</h2><div class="grid"></div></div>`);
@@ -332,7 +339,8 @@ const Deck = (() => {
   function setup(defs, opts) {
     renderer = new THREE.WebGLRenderer({ antialias:true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, maxRatio));
-    document.body.prepend(renderer.domElement);
+    $('frame').prepend(renderer.domElement);
+    if (opts.aspect === 'fill') $('frame').classList.add('fill');   // old behaviour: fill the window, crop to fit
     world = new THREE.Scene();
     world.background = new THREE.Color(Theme.bg);
     world.fog = new THREE.Fog(world.background, 45, 120);
@@ -472,10 +480,14 @@ const Deck = (() => {
     if (post) post.render(); else renderer.render(world, camera);
     if (rec) composite(rec.c, rec.ctx);
   }
+  const frameRect = () => $('frame').getBoundingClientRect();
+  const inFrame = el => { const b = el.getBoundingClientRect(), F = frameRect();   // an element's box, relative to the frame
+    return { left: b.left - F.left, top: b.top - F.top, right: b.right - F.left, width: b.width, height: b.height }; };
   function resize() {   // also re-reads screen sharpness, e.g. when the window moves from laptop to projector
     renderer.setPixelRatio(Math.min(devicePixelRatio, maxRatio));
-    renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-    if (post) post.size(innerWidth, innerHeight);
+    const F = frameRect(), W = Math.round(F.width), H = Math.round(F.height);
+    renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix();
+    if (post) post.size(W, H);
   }
 
   // ---------- Backup video (R): plays the whole deck by itself and saves a video ----------
@@ -508,11 +520,11 @@ const Deck = (() => {
     }, hold);
   }
   function composite(c, ctx) {   // draw the 3D frame plus the HTML text and logo onto a 2D canvas
-    const k = c.width / innerWidth;
+    const k = c.width / frameRect().width;
     ctx.globalAlpha = 1; ctx.drawImage(renderer.domElement, 0, 0, c.width, c.height);
     [[$('logo'), 1], [$('stage').querySelector('.slogo'), parseFloat(getComputedStyle($('stage')).opacity)]].forEach(([img, op]) => {
       if (!logoSrc || !img.complete || getComputedStyle(img).display === 'none' || op < .02) return;
-      const r = img.getBoundingClientRect();
+      const r = inFrame(img);
       try { ctx.globalAlpha = op * .95; ctx.drawImage(img, r.left * k, r.top * k, r.width * k, r.height * k); } catch (err) {}
     });
     const items = [['caption', 'caption'], ['counter', 'counter', '.lab'], ['counter', 'counter', '.num'],
@@ -520,7 +532,7 @@ const Deck = (() => {
     for (const [id, opId, sel] of items) {
       const el = sel ? $(id).querySelector(sel) : $(id), op = parseFloat(getComputedStyle($(opId)).opacity);
       if (op < .02 || !el.innerText.trim()) continue;
-      const cs = getComputedStyle(el), r = el.getBoundingClientRect(), fs = parseFloat(cs.fontSize);
+      const cs = getComputedStyle(el), r = inFrame(el), fs = parseFloat(cs.fontSize);
       const lh = parseFloat(cs.lineHeight) || fs * 1.2, al = cs.textAlign;
       if (el.classList.contains('plate')) {   // caption backing plate
         ctx.globalAlpha = op * .85; ctx.fillStyle = Theme.bg; ctx.fillRect(r.left * k, r.top * k, r.width * k, r.height * k);
@@ -552,9 +564,9 @@ const Deck = (() => {
     step(performance.now());
   }
   function check(S) {   // pixel checks on the frame just rendered; plain-English problems
-    const out = [], c = document.createElement('canvas'); c.width = 192; c.height = Math.round(192 * innerHeight / innerWidth);
+    const out = [], c = document.createElement('canvas'); c.width = 192; c.height = Math.round(192 * frameRect().height / frameRect().width);
     const x = c.getContext('2d'); x.drawImage(renderer.domElement, 0, 0, c.width, c.height);
-    const d = x.getImageData(0, 0, c.width, c.height).data, bg = new THREE.Color(Theme.bg), k = c.width / innerWidth;
+    const d = x.getImageData(0, 0, c.width, c.height).data, bg = new THREE.Color(Theme.bg), k = c.width / frameRect().width;
     let any = 0, top = 0;   // any: differs at all from the background (pale objects on a light theme count); top: clearly differs
     const vg = post ? vignette() : 0, gl = post && Theme.dark ? .05 : 0, tc = new THREE.Color(Theme.accent);
     for (let p = 0; p < d.length; p += 4) {
@@ -569,7 +581,7 @@ const Deck = (() => {
     const Li = luminance(Theme.ink);
     [['caption', 'caption'], ['counter', 'counter']].forEach(([id, name]) => {
       const el = $(id); if (parseFloat(el.style.opacity) < .5 || !el.innerText.trim() || el.classList.contains('plate')) return;
-      const r = el.getBoundingClientRect(), x0 = Math.max(0, Math.floor(r.left * k)), y0 = Math.max(0, Math.floor(r.top * k));
+      const r = inFrame(el), x0 = Math.max(0, Math.floor(r.left * k)), y0 = Math.max(0, Math.floor(r.top * k));
       const w = Math.max(1, Math.min(c.width - x0, Math.ceil(r.width * k))), h = Math.max(1, Math.min(c.height - y0, Math.ceil(r.height * k)));
       const a = x.getImageData(x0, y0, w, h).data; let bad = 0;
       for (let p = 0; p < a.length; p += 4) { const L = lum255(a[p], a[p + 1], a[p + 2]); if ((Math.max(L, Li) + .05) / (Math.min(L, Li) + .05) < 2) bad++; }
@@ -583,7 +595,7 @@ const Deck = (() => {
     const st = document.createElement('style');
     st.textContent = '#caption,#stage,#counter{transition:none !important}'; document.head.appendChild(st);
     ['overview', 'notes', 'black'].forEach(id => toggle(id, false)); $('hint').style.display = 'none';
-    const W = 640, H = Math.round(W * innerHeight / innerWidth), shots = [], flagged = [];
+    const W = 640, H = Math.round(W * frameRect().height / frameRect().width), shots = [], flagged = [];
     const plain = h => (h || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
     for (let i = 0; i < flat.length; i++) {
       await settle(i);
@@ -649,7 +661,7 @@ const Deck = (() => {
     applyTheme(opts.theme, opts.brand); injectUI(); setup(defs, opts);
     addEventListener('resize', resize); resize();
     addEventListener('keydown', keys);
-    renderer.domElement.addEventListener('click', () => go(cur + 1));
+    $('frame').addEventListener('click', ev => { if (ev.target === renderer.domElement || ev.target === $('frame')) go(cur + 1); });
     setTimeout(() => { const h = $('hint'); if (h) h.style.opacity = 0; }, 6000);
     cur = 0; go(0, { instant:true, fresh:true });
     requestAnimationFrame(frame);

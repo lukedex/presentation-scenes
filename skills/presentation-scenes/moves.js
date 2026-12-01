@@ -281,7 +281,7 @@ const Moves = (() => {
           gl_FragColor = vec4(mix(glow, line, l / max(l + p, .001)), max(l, p));
         }`,
     });
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(size, size), m); g.rotation.x = -Math.PI / 2; g.position.y = y; group.add(g);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(size, size), m); g.rotation.x = -Math.PI / 2; g.position.y = y; g.renderOrder = -10; group.add(g);   // drawn first, so the grid never shows over see-through cards
     return g;
   }
 

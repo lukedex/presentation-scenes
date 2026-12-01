@@ -55,6 +55,8 @@ Read this instead of `moves.js`. Grep `function <name>` in moves.js only for a d
   `root.clone(true)` after it gives copies that share the geometry.
 - `lightBeam({ length:26, radius:2.4, colour, opacity:.35 })`: soft searchlight beam from its origin along +x;
   fade with `.material.uniforms.opacity.value`.
+- **Shape:** the slide is always 16:9; on other screens the spare space shows the background (letterbox), so nothing
+  is cut off. Frame cameras for 16:9. `Deck.start(..., { aspect: 'fill' })` fills the window instead (crops).
 - **Look (cinematic by default):** glow on bright things, vignette, flowing dust, a gentle camera drift.
   `Deck.start(..., { look: 'plain' })` or `?plain` switches it off; slow laptops step down on their own.
   - In your own 3D code, use `softBox(w, h, d)` or `roundedBox(w, h, d, r)` instead of `BoxGeometry` for softer
